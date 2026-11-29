@@ -1103,7 +1103,7 @@ function renderHome() {
       ${dueTenants.length ? dueTenants.map(x => {
         const tn = state.data.tenants.find(t => t.ID === x.d.TenantID);
         const callUrl = tn && tn.Phone ? telHref(tn.Phone) : "";
-        const waUrl = tn && tn.Phone ? whatsappLink(tn.Phone, reminderMessage(tn)) : "";
+        const waUrl = tn && tn.Phone ? waLink(tn.Phone, reminderMessage(tn)) : "";
         return `
         <div class="activity-row">
           <div class="activity-left">
@@ -1206,7 +1206,7 @@ function renderTenants() {
           ${dueLine}
           <div class="list-card-actions">
             <button class="mini-btn primary" data-action="pay" data-id="${t.ID}" ${openDues.length ? "" : "disabled"}>Record payment</button>
-            ${openDues.length && t.Phone ? `<a href="${whatsappLink(t.Phone, reminderMessage(t))}" target="_blank" class="mini-btn" style="text-decoration:none;">💬 Remind</a>` : ""}
+            ${openDues.length && t.Phone ? `<a href="${waLink(t.Phone, reminderMessage(t))}" target="_blank" class="mini-btn" style="text-decoration:none;">💬 Remind</a>` : ""}
             <button class="mini-btn icon" data-action="manage" data-id="${t.ID}">⋯</button>
           </div>
         </div>
