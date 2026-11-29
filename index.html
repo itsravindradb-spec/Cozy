@@ -701,7 +701,7 @@ const CONFIG = {
   APP_PIN: "289091", // e.g. "1234" — set this to require a PIN before the app opens on this device. Leave blank to disable.
   PROPERTIES: ["Cozy 2", "Cozy 3"],
   PEOPLE: { // starting partners. Once you add or remove a partner in the Partners tab, that list is used instead.
-    Dev: { modes: ["UPI Babli", "UPI Nar", "Cash Dev"], color: "dev" },
+    Dev: { modes: ["UPI Babli", "UPI Narendra", "UPI Dev", "UPI Nar", "Cash Dev"], color: "dev" },
     Parvendra: { modes: ["UPI Par", "Cash Par"], color: "par" }
   },
   EXPENSE_CATEGORIES: [
@@ -710,9 +710,14 @@ const CONFIG = {
     "Rent", "Security deposit return", "Other"
   ],
   PARTNER_SHARE: { Dev: 50, Parvendra: 50 }, // fallback split until you set one in the Partners tab (the app then uses what you saved there)
-  FOOD_CATEGORIES: ["Ration", "Vegetables", "Gas", "Dal Masala"], // these are pooled and split between properties by headcount
+  FOOD_CATEGORIES: ["Ration", "Vegetables", "Gas", "Dal Masala", "Staff Salary"], // these are pooled and split between properties by headcount
   KITCHEN_PROPERTY: "Cozy 2", // where the kitchen is. Food expenses are booked here by default.
-  DEFAULT_COUNTRY_CODE: "91" // used to complete a 10-digit phone number for WhatsApp links
+  DEFAULT_COUNTRY_CODE: "91", // used to complete a 10-digit phone number for WhatsApp links
+  UPI_OPTIONS: {
+    "UPI Babli": { id: "YOUR_BABLI_UPI@okaxis", name: "Cozy 2 PG (Babli)", properties: ["Cozy 2"] },
+    "UPI Narendra": { id: "YOUR_NARENDRA_UPI@okaxis", name: "Cozy 3 PG (Narendra)", properties: ["Cozy 3"] },
+    "UPI Dev": { id: "YOUR_DEV_UPI@okaxis", name: "Cozy Properties (Dev)", properties: ["Cozy 2", "Cozy 3"] }
+  }
 };
 
 /* ============================================================ STATE */
@@ -725,7 +730,7 @@ let state = {
   report: null,
   fromCache: false,
   errMsg: "",
-  data: { rooms: [], tenants: [], dues: [], payments: [], expense: [], bookings: [], settlements: [], partners: [], shares: [] }
+  data: { rooms: [], tenants: [], dues: [], payments: [], expense: [], bookings: [], settlements: [], partners: [], shares: [], paymentProofs: [] }
 };
 
 /* ============================================================ HELPERS */
@@ -743,6 +748,7 @@ const fmtDate = d => {
 };
 const periodLabel = p => {
   if (!p) return "";
+  if (p === "Security Deposit" || p === "Security") return "Security Deposit";
   const dt = new Date(p + "-01");
   if (isNaN(dt)) return p;
   return dt.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
@@ -807,6 +813,44 @@ function waLink(phone, message) {
   if (!digits) return null;
   const withCode = digits.length <= 10 ? CONFIG.DEFAULT_COUNTRY_CODE + digits : digits;
   return "https://wa.me/" + withCode + "?text=" + encodeURIComponent(message);
+}
+function telHref(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return "tel:" + (digits.length === 10 ? "+" + CONFIG.DEFAULT_COUNTRY_CODE + digits : "+" + digits);
+}
+function tenantPaymentUrl(tenantId) {
+  const base = window.location.href.split("?")[0].split("#")[0];
+  return base + "?pay=" + encodeURIComponent(tenantId);
+}
+function tenantDueBreakup(tenantId) {
+  const open = tenantOpenDues(tenantId).filter(d => dueBalance(d) > 0);
+  const curKey = monthKey(new Date());
+  const rentDues = open.filter(d => d.Period !== "Security Deposit" && d.Period !== "Security");
+  const secDues = open.filter(d => d.Period === "Security Deposit" || d.Period === "Security");
+  const prevRent = rentDues.filter(d => d.Period < curKey).reduce((s, d) => s + dueBalance(d), 0);
+  const curRent = rentDues.filter(d => d.Period >= curKey).reduce((s, d) => s + dueBalance(d), 0);
+  const rentTotal = prevRent + curRent;
+  const secTotal = secDues.reduce((s, d) => s + dueBalance(d), 0);
+  return { open, rentDues, secDues, prevRent, curRent, rentTotal, secTotal, total: rentTotal + secTotal };
+}
+function allowedUpiOptionsFor(property) {
+  return Object.entries(CONFIG.UPI_OPTIONS || {})
+    .filter(([, cfg]) => !cfg.properties || cfg.properties.includes(property))
+    .map(([label, cfg]) => ({ label, id: cfg.id, name: cfg.name }));
+}
+function reminderMessage(tenant) {
+  const b = tenantDueBreakup(tenant.ID);
+  const lines = [
+    `Hi ${tenant.Name}, your rent is still showing unpaid in our records. Please pay using the link below, and if you have already paid, please share the screenshot of payment so that I can update the records in the app.`,
+    ``
+  ];
+  if (b.prevRent > 0) lines.push(`• Previous rent due: ${rupee(b.prevRent)}`);
+  if (b.curRent > 0) lines.push(`• Rent for ${monthLabelShort(monthKey(new Date()))}: ${rupee(b.curRent)}`);
+  if (b.secTotal > 0) lines.push(`• Security deposit due: ${rupee(b.secTotal)}`);
+  lines.push(`*Total due: ${rupee(b.total)}*`);
+  lines.push(`Pay or upload screenshot: ${tenantPaymentUrl(tenant.ID)}`);
+  return lines.join("\n");
 }
 function buildReceiptMessage(tenant, info) {
   const lines = [
@@ -954,7 +998,7 @@ function renderTabbar() {
     `<button class="tab-btn ${state.tab === id ? "active" : ""}" data-tab="${id}">${ICONS[id]}<span>${label}</span></button>`
   ).join("");
   el.querySelectorAll(".tab-btn").forEach(btn => {
-    btn.addEventListener("click", () => { state.tab = btn.dataset.tab; render(); });
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
   positionIndicator(el, ".tab-btn", "tabIndicator");
 }
@@ -1006,7 +1050,19 @@ function renderHome() {
   });
   const sparkMax = Math.max(1, ...spark.map(s => s.value));
 
-  return `
+  const pendingProofs = (state.data.paymentProofs || []).filter(p => p.Status === "Pending");
+  const proofBanner = pendingProofs.length ? `
+    <div class="list-card" style="background:var(--par-tint);border:1.5px solid var(--par);margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <p style="font-weight:800;font-size:14px;color:var(--ink);">📸 ${pendingProofs.length} payment screenshot${pendingProofs.length > 1 ? "s" : ""} to confirm</p>
+          <p style="font-size:12.5px;color:var(--ink-soft);margin-top:2px;">${pendingProofs.map(p => `${p.TenantName} (${rupee(p.Amount)})`).join(", ")}</p>
+        </div>
+        <button class="mini-btn primary" onclick="openProofReviewModal('${pendingProofs[0].ID}')">Review</button>
+      </div>
+    </div>` : "";
+
+  return proofBanner + `
     <div class="hero">
       <p class="hero-label">Profit &amp; loss${state.property !== "All" ? " · " + state.property : ""}</p>
       <p class="hero-value ${pnl < 0 ? "neg" : ""}">${pnl < 0 ? "-" : ""}${rupee(Math.abs(pnl))}</p>
@@ -1044,21 +1100,29 @@ function renderHome() {
 
     <p class="section-title">Rent due<span class="count">${dueTenants.length} outstanding</span></p>
     <div class="list-card">
-      ${dueTenants.length ? dueTenants.map(x => `
+      ${dueTenants.length ? dueTenants.map(x => {
+        const tn = state.data.tenants.find(t => t.ID === x.d.TenantID);
+        const callUrl = tn && tn.Phone ? telHref(tn.Phone) : "";
+        const waUrl = tn && tn.Phone ? whatsappLink(tn.Phone, reminderMessage(tn)) : "";
+        return `
         <div class="activity-row">
           <div class="activity-left">
             ${avatarChip(x.d.TenantName, "sm")}
             <div class="activity-main">
               <span class="activity-title">${x.d.TenantName}</span>
               <span class="activity-meta">${x.d.Property} · Room ${x.d.RoomNumber || "—"} · ${periodLabel(x.d.Period)}</span>
+              ${(callUrl || waUrl) ? `<div style="display:flex;gap:6px;margin-top:5px;">
+                ${callUrl ? `<a href="${callUrl}" class="mini-btn" style="text-decoration:none;padding:3px 9px;font-size:11.5px;">📞 Call</a>` : ""}
+                ${waUrl ? `<a href="${waUrl}" target="_blank" class="mini-btn" style="text-decoration:none;padding:3px 9px;font-size:11.5px;">💬 Remind</a>` : ""}
+              </div>` : ""}
             </div>
           </div>
           <div style="text-align:right;">
             <div class="activity-amt minus">${rupee(x.bal)}</div>
             <div class="activity-meta">${x.overdue === 0 ? "due today" : x.overdue + " day" + (x.overdue === 1 ? "" : "s") + " overdue"}</div>
           </div>
-        </div>
-      `).join("") : `<p class="empty-state">No outstanding dues right now.</p>`}
+        </div>`;
+      }).join("") : `<p class="empty-state">No outstanding dues right now.</p>`}
     </div>
 
     <p class="section-title">Recent activity</p>
@@ -1099,15 +1163,29 @@ function renderTenants() {
     <p class="room-group-title">${key}</p>
     ${groups[key].map(t => {
       const openDues = tenantOpenDues(t.ID).filter(d => dueBalance(d) > 0);
-      const totalBal = openDues.reduce((s, d) => s + dueBalance(d), 0);
-      const nextDue = openDues[0];
-      let dueLine = `<p class="list-card-due">All rent settled</p>`;
-      if (nextDue && totalBal > 0) {
-        const ov = daysOverdue(nextDue.DueDate);
-        const monthsNote = openDues.length > 1 ? ` (${openDues.length} months)` : "";
-        dueLine = ov > 0
-          ? `<p class="list-card-due overdue">${rupee(totalBal)} due${monthsNote} · ${ov} day${ov === 1 ? "" : "s"} overdue</p>`
-          : `<p class="list-card-due">${rupee(totalBal)} due${monthsNote} · ${periodLabel(nextDue.Period)}</p>`;
+      const rentDues = openDues.filter(d => d.Period !== "Security Deposit" && d.Period !== "Security");
+      const secDues = openDues.filter(d => d.Period === "Security Deposit" || d.Period === "Security");
+      const rentBal = rentDues.reduce((s, d) => s + dueBalance(d), 0);
+      const secBal = secDues.reduce((s, d) => s + dueBalance(d), 0);
+      const totalBal = rentBal + secBal;
+      let dueLine = `<p class="list-card-due">All dues settled</p>`;
+      if (totalBal > 0) {
+        const lines = [];
+        if (rentBal > 0) {
+          const nextRent = rentDues[0];
+          const ov = daysOverdue(nextRent.DueDate);
+          const rentTag = rentDues.length > 1 ? `${rentDues.length} months` : periodLabel(nextRent.Period);
+          lines.push(ov > 0
+            ? `<p class="list-card-due overdue">Rent due (${rentTag}): ${rupee(rentBal)} · ${ov} day${ov === 1 ? "" : "s"} overdue</p>`
+            : `<p class="list-card-due">Rent due (${rentTag}): ${rupee(rentBal)}</p>`);
+        }
+        if (secBal > 0) {
+          lines.push(`<p class="list-card-due">Security due: ${rupee(secBal)}</p>`);
+        }
+        if (rentBal > 0 && secBal > 0 || rentDues.length > 1) {
+          lines.push(`<p class="list-card-due" style="color:var(--ink);font-weight:800;">Total due: ${rupee(totalBal)}</p>`);
+        }
+        dueLine = lines.join("");
       }
       return `
         <div class="list-card">
@@ -1128,6 +1206,7 @@ function renderTenants() {
           ${dueLine}
           <div class="list-card-actions">
             <button class="mini-btn primary" data-action="pay" data-id="${t.ID}" ${openDues.length ? "" : "disabled"}>Record payment</button>
+            ${openDues.length && t.Phone ? `<a href="${whatsappLink(t.Phone, reminderMessage(t))}" target="_blank" class="mini-btn" style="text-decoration:none;">💬 Remind</a>` : ""}
             <button class="mini-btn icon" data-action="manage" data-id="${t.ID}">⋯</button>
           </div>
         </div>
@@ -1200,8 +1279,11 @@ function renderRooms() {
     return `
       <div class="room-card">
         <div class="room-card-top">
-          <span class="room-name">${r.Property} · Room ${r.RoomNumber}</span>
-          <span class="room-occ">${occCount || (booking ? 1 : 0)}/${r.Beds} beds</span>
+          <span class="room-name">${r.Property} · Room ${r.RoomNumber}${r.SharingType ? " · " + r.SharingType : ""}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="room-occ">${occCount || (booking ? 1 : 0)}/${r.Beds} beds</span>
+            <button class="mini-btn" data-action="edit-room" data-id="${r.ID}" style="padding:3px 9px;font-size:11.5px;">Edit</button>
+          </div>
         </div>
         ${statusBlock}
       </div>
@@ -1212,6 +1294,9 @@ function renderRooms() {
 }
 
 function bindRoomActions() {
+  document.querySelectorAll('[data-action="edit-room"]').forEach(btn => {
+    btn.addEventListener("click", () => openEditRoomModal(state.data.rooms.find(r => r.ID === btn.dataset.id)));
+  });
   document.querySelectorAll('[data-action="book-room"]').forEach(btn => {
     btn.addEventListener("click", () => openBookRoomModal(state.data.rooms.find(r => r.ID === btn.dataset.id)));
   });
@@ -1310,17 +1395,57 @@ function monthReport(key, prop) {
   const collection = billed > 0 ? (collected / billed) * 100 : null;
 
   const collectedBy = {}, paidBy = {};
-  Object.keys(getPeople()).forEach(n => { collectedBy[n] = 0; paidBy[n] = 0; });
-  payAll.forEach(p => { const w = personForMode(p.PaymentMode); if (w) collectedBy[w] += Number(p.Amount || 0); });
-  bkAll.forEach(b => { const w = personForMode(b.PaymentMode); if (w) collectedBy[w] += Number(b.AmountPaid || 0); });
-  exAll.forEach(e => { if (paidBy[e.PaidBy] !== undefined) paidBy[e.PaidBy] += Number(e.Amount || 0); });
+  const collectedByProp = {}, paidByProp = {};
+  const knownPeople = Object.keys(getPeople());
+  knownPeople.forEach(n => { collectedBy[n] = 0; paidBy[n] = 0; });
+  CONFIG.PROPERTIES.forEach(pr => {
+    collectedByProp[pr] = {};
+    paidByProp[pr] = {};
+    knownPeople.forEach(n => { collectedByProp[pr][n] = 0; paidByProp[pr][n] = 0; });
+  });
+
+  payAll.forEach(p => {
+    const w = personForMode(p.PaymentMode);
+    if (!w) return;
+    const amt = Number(p.Amount || 0);
+    collectedBy[w] = (collectedBy[w] || 0) + amt;
+    if (collectedByProp[p.Property]) collectedByProp[p.Property][w] = (collectedByProp[p.Property][w] || 0) + amt;
+  });
+  bkAll.forEach(b => {
+    const w = personForMode(b.PaymentMode);
+    if (!w) return;
+    const amt = Number(b.AmountPaid || 0);
+    collectedBy[w] = (collectedBy[w] || 0) + amt;
+    if (collectedByProp[b.Property]) collectedByProp[b.Property][w] = (collectedByProp[b.Property][w] || 0) + amt;
+  });
+
+  const foodPaidBy = {};
+  exAll.forEach(e => {
+    const who = String(e.PaidBy || "").trim();
+    if (!who) return;
+    const amt = Number(e.Amount || 0);
+    paidBy[who] = (paidBy[who] || 0) + amt;
+    if (isFood(e.Category)) {
+      foodPaidBy[who] = (foodPaidBy[who] || 0) + amt;
+    } else if (paidByProp[e.Property]) {
+      paidByProp[e.Property][who] = (paidByProp[e.Property][who] || 0) + amt;
+    }
+  });
+  if (foodTotal > 0) {
+    CONFIG.PROPERTIES.forEach(pr => {
+      const ratio = foodAlloc[pr] / foodTotal;
+      Object.entries(foodPaidBy).forEach(([who, amt]) => {
+        paidByProp[pr][who] = (paidByProp[pr][who] || 0) + amt * ratio;
+      });
+    });
+  }
 
   return {
     key, income, rentIncome, hotelIncome, expense, profit: income - expense,
     margin: income > 0 ? ((income - expense) / income) * 100 : 0,
     cats, foodTotal, foodAlloc, foodBooked, nonFood, incomeBy, hc,
     foodPerHeadDay: hc.totalPersonDays ? foodTotal / hc.totalPersonDays : 0,
-    beds, occ, billed, collected, collection, collectedBy, paidBy
+    beds, occ, billed, collected, collection, collectedBy, paidBy, collectedByProp, paidByProp
   };
 }
 
@@ -1473,17 +1598,54 @@ function sharesFor(key, prop) {
 }
 function splitText(list) { return list.filter(x => x.pct > 0).map(x => `${x.partner} ${+x.pct.toFixed(2)}%`).join(" · "); }
 
-function settlementCalc(key, r) {
-  const names = new Set(Object.keys(getPeople()));
-  CONFIG.PROPERTIES.forEach(p => sharesFor(key, p).list.forEach(s => names.add(s.partner)));
-  const ent = {}, held = {}, gap = {}, propProfit = {};
-  names.forEach(n => { ent[n] = 0; });
-  CONFIG.PROPERTIES.forEach(p => {
+function settlementCalc(key, r, props) {
+  const activeProps = props && props.length ? props : CONFIG.PROPERTIES;
+  const names = new Set();
+  const partnerNames = new Set();
+  const ent = {}, held = {}, gap = {}, propProfit = {}, collected = {}, paid = {};
+  const outsideLoans = []; // { person, property, amount, split: [{ partner, amount }] }
+
+  activeProps.forEach(p => {
+    const shList = sharesFor(key, p).list;
+    const activePartners = shList.filter(s => s.pct > 0);
+    activePartners.forEach(s => { names.add(s.partner); partnerNames.add(s.partner); });
+
+    const pCollected = r.collectedByProp[p] || {};
+    const pPaid = r.paidByProp[p] || {};
+    Object.keys(pCollected).forEach(n => { if (pCollected[n] > 0) names.add(n); });
+    Object.keys(pPaid).forEach(n => { if (pPaid[n] > 0) names.add(n); });
+
     propProfit[p] = r.incomeBy[p] - r.nonFood[p] - r.foodAlloc[p];
-    sharesFor(key, p).list.forEach(s => { ent[s.partner] += propProfit[p] * s.pct / 100; });
+    activePartners.forEach(s => {
+      ent[s.partner] = (ent[s.partner] || 0) + (propProfit[p] * s.pct / 100);
+    });
+
+    // Detect outside-party (non-partner) expenses for this property as a loan
+    Object.entries(pPaid).forEach(([who, paidAmt]) => {
+      if (paidAmt <= 0.5) return;
+      const isPropPartner = activePartners.some(s => s.partner === who);
+      if (!isPropPartner) {
+        const netLoan = Math.max(0, paidAmt - (pCollected[who] || 0));
+        if (netLoan > 0.5) {
+          outsideLoans.push({
+            person: who,
+            property: p,
+            amount: netLoan,
+            split: activePartners.map(s => ({ partner: s.partner, pct: s.pct, amount: netLoan * s.pct / 100 }))
+          });
+        }
+      }
+    });
   });
-  names.forEach(n => { held[n] = (r.collectedBy[n] || 0) - (r.paidBy[n] || 0); gap[n] = held[n] - ent[n]; });
-  // People holding more than their share pay people holding less
+
+  names.forEach(n => {
+    ent[n] = ent[n] || 0;
+    collected[n] = activeProps.reduce((s, p) => s + ((r.collectedByProp[p] && r.collectedByProp[p][n]) || 0), 0);
+    paid[n] = activeProps.reduce((s, p) => s + ((r.paidByProp[p] && r.paidByProp[p][n]) || 0), 0);
+    held[n] = collected[n] - paid[n];
+    gap[n] = held[n] - ent[n];
+  });
+
   const pay = [...names].filter(n => gap[n] > 0.5).map(n => ({ n, a: gap[n] })).sort((a, b) => b.a - a.a);
   const get = [...names].filter(n => gap[n] < -0.5).map(n => ({ n, a: -gap[n] })).sort((a, b) => b.a - a.a);
   const transfers = [];
@@ -1495,24 +1657,28 @@ function settlementCalc(key, r) {
     if (pay[i].a < 0.5) i++;
     if (get[j].a < 0.5) j++;
   }
-  return { names: [...names], ent, held, gap, propProfit, transfers: transfers.filter(t => t.amount > 0) };
+  return {
+    names: [...names], partnerNames, ent, held, gap, collected, paid, propProfit, outsideLoans,
+    transfers: transfers.filter(t => t.amount > 0)
+  };
 }
 const signed = n => (Math.round(n) >= 0 ? "+" : "-") + rupeeS(Math.abs(n));
 
 function renderPartners() {
   const key = state.month;
-  const r = monthReport(key, "All");
+  const props = state.property === "All" ? CONFIG.PROPERTIES : [state.property];
+  const r = monthReport(key, state.property);
   state.report = r;
-  const s = settlementCalc(key, r);
-  const done = state.data.settlements.filter(x => String(x.Month) === key);
+  const s = settlementCalc(key, r, props);
+  const done = state.data.settlements.filter(x => String(x.Month) === key && (state.property === "All" || !x.Property || x.Property === "All" || x.Property === state.property));
   const kitchen = CONFIG.KITCHEN_PROPERTY;
   const others = CONFIG.PROPERTIES.filter(p => p !== kitchen);
   const people = getPeople();
 
   const sharing = `
-    <p class="section-title">Profit sharing<span class="count">${monthLabelShort(key)}</span></p>
+    <p class="section-title">Profit sharing${state.property !== "All" ? " · " + state.property : ""}<span class="count">${monthLabelShort(key)}</span></p>
     <div class="list-card">
-      ${CONFIG.PROPERTIES.map(p => {
+      ${props.map(p => {
         const sh = sharesFor(key, p);
         const tag = sh.source === "set" ? `<span class="chip active">Set for ${monthLabelShort(key)}</span>`
           : sh.source === "carried" ? `<span class="chip notice">From ${monthLabelShort(sh.from)}</span>`
@@ -1525,20 +1691,35 @@ function renderPartners() {
       <p class="field-hint">A split applies from the month you set it until you set a new one. You can set past or future months.</p>
     </div>`;
 
+  const foodExpShown = state.property === "All" ? r.foodTotal : (r.foodAlloc[state.property] || 0);
+  const otherExpShown = r.expense - foodExpShown;
+  const totalLoans = s.outsideLoans.reduce((sum, l) => sum + l.amount, 0);
+
   const settle = `
-    <p class="section-title">Month-end settlement</p>
+    <p class="section-title">Month-end settlement${state.property !== "All" ? " · " + state.property : ""}</p>
     <div class="list-card">
       <div class="kv"><span>Income (rent + hotel)</span><span>${rupee(r.income)}</span></div>
-      <div class="kv"><span>Expenses (food ${rupee(r.foodTotal)} + other ${rupee(r.expense - r.foodTotal)})</span><span>${rupee(r.expense)}</span></div>
+      <div class="kv"><span>Expenses (food ${rupee(foodExpShown)} + other ${rupee(otherExpShown)})</span><span>${rupee(r.expense)}</span></div>
       <div class="kv total"><span>Net ${r.profit >= 0 ? "profit" : "loss"}</span><span class="${r.profit < 0 ? "delta-up" : ""}">${rupee(r.profit)}</span></div>
+      ${s.outsideLoans.length ? `
+        <div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--par-tint);">
+          <p style="font-size:12px;font-weight:800;color:var(--par);margin-bottom:4px;">Outside party loan (${rupee(totalLoans)})</p>
+          ${s.outsideLoans.map(l => `
+            <p style="font-size:12.5px;color:var(--ink);margin-top:3px;">
+              <b>${l.person}</b> paid ${rupee(l.amount)} for ${l.property} (loan owed by ${l.split.map(x => `${x.partner} ${rupee(x.amount)}`).join(", ")})
+            </p>`).join("")}
+        </div>` : ""}
       <div style="margin-top:8px">
-        ${s.names.map(n => `<div class="pt-row">
-          <div class="pt-top"><b>${n}</b><span class="${s.gap[n] > 0.5 ? "delta-up" : (s.gap[n] < -0.5 ? "delta-down" : "")}">Gap ${signed(s.gap[n])}</span></div>
-          <div class="pt-sub">Share ${rupee(s.ent[n])} · Collected ${rupee(r.collectedBy[n] || 0)} · Paid out ${rupee(r.paidBy[n] || 0)}</div>
-        </div>`).join("")}
+        ${s.names.map(n => {
+          const isOutside = !s.partnerNames.has(n);
+          return `<div class="pt-row">
+            <div class="pt-top"><b>${n} ${isOutside ? `<span class="chip notice">Outside party · Loan</span>` : ""}</b><span class="${s.gap[n] > 0.5 ? "delta-up" : (s.gap[n] < -0.5 ? "delta-down" : "")}">Gap ${signed(s.gap[n])}</span></div>
+            <div class="pt-sub">${isOutside ? `Loan owed ${rupee(s.paid[n] - s.collected[n])}` : `Share ${rupee(s.ent[n])}`} · Collected ${rupee(s.collected[n] || 0)} · Paid out ${rupee(s.paid[n] || 0)}</div>
+          </div>`;
+        }).join("")}
       </div>
       ${s.transfers.length ? s.transfers.map(t => `<div class="result-banner">${t.from} pays ${t.to} ${rupee(t.amount)}</div>`).join("") : `<div class="result-banner">All square this month</div>`}
-      <p class="field-hint">Share = each partner's part of every property's profit. Gap = cash they hold (collected minus paid out) minus their share. Whoever holds more than their share pays those who hold less.</p>
+      <p class="field-hint">Share = each partner's part of profit after all expenses (including outside-party loans). Whoever holds more than their share pays those who hold less (including repaying any outside-party loan).</p>
       <div id="settleAction">${done.length
         ? done.map(x => `<p class="field-hint" style="color:var(--dev);font-weight:700">Settled: ${x.FromPartner} paid ${x.ToPartner} ${rupee(x.Amount)} on ${fmtDate(x.Date)}.</p>`).join("")
         : (s.transfers.length ? `<button class="btn submit" id="settleBtn" style="width:100%;margin-top:10px">Mark as settled</button>` : "")}</div>
@@ -1552,24 +1733,24 @@ function renderPartners() {
       <div class="kv"><span>Per head per day</span><span>${rupee(r.foodPerHeadDay)}</span></div>
       <table class="tbl" style="margin-top:6px">
         <tr><th></th><th>Avg heads</th><th>Share</th><th>Food cost</th></tr>
-        ${CONFIG.PROPERTIES.map(p => `<tr><td>${p}</td><td>${hc.avg[p].toFixed(1)}</td><td>${hc.totalPersonDays ? Math.round(hc.personDays[p] / hc.totalPersonDays * 100) : 0}%</td><td>${rupeeS(r.foodAlloc[p])}</td></tr>`).join("")}
+        ${props.map(p => `<tr><td>${p}</td><td>${hc.avg[p].toFixed(1)}</td><td>${hc.totalPersonDays ? Math.round(hc.personDays[p] / hc.totalPersonDays * 100) : 0}%</td><td>${rupeeS(r.foodAlloc[p])}</td></tr>`).join("")}
       </table>
-      ${others.map(p => `<div class="result-banner">${p} owes ${kitchen} ${rupee(r.foodAlloc[p])}</div>`).join("")}
+      ${others.filter(p => props.includes(p)).map(p => `<div class="result-banner">${p} owes ${kitchen} ${rupee(r.foodAlloc[p])}</div>`).join("")}
       <p class="field-hint">Headcount is the average number of tenants staying each day this month. Hotel guests are not counted. Food categories: ${CONFIG.FOOD_CATEGORIES.join(", ")}.</p>
     </div>
     <div class="list-card">
       <table class="tbl"><tr><th></th><th>Income</th><th>Before split</th><th>After split</th></tr>
-        ${CONFIG.PROPERTIES.map(p => {
+        ${props.map(p => {
           const before = r.incomeBy[p] - r.nonFood[p] - r.foodBooked[p];
           const after = r.incomeBy[p] - r.nonFood[p] - r.foodAlloc[p];
           return `<tr><td>${p}</td><td>${rupeeS(r.incomeBy[p])}</td><td>${rupeeS(before)}</td><td class="${after < 0 ? "delta-up" : ""}">${rupeeS(after)}</td></tr>`;
         }).join("")}
       </table>
-      <p class="field-hint">Profit by property. If a partner buys kitchen items from ${others.join("/")}, enter it as a food expense. It is booked to ${kitchen} automatically and counted as paid by that partner above.</p>
+      <p class="field-hint">Profit by property. If someone buys kitchen items from ${others.join("/")}, enter it as a food expense. It is booked to ${kitchen} automatically and counted as paid by that person above.</p>
     </div>`;
 
   const partnerList = `
-    <p class="section-title">Partners<span class="count"><button class="link-btn" id="addPartnerBtn">+ Add partner</button></span></p>
+    <p class="section-title">Partners &amp; people<span class="count"><button class="link-btn" id="addPartnerBtn">+ Add partner</button></span></p>
     <div class="list-card">
       ${Object.entries(people).map(([n, p]) => `
         <div class="share-line">
@@ -1580,7 +1761,9 @@ function renderPartners() {
       <p class="field-hint">Payment modes decide whose cash a payment counts as. Removing a partner keeps all past months and reports intact.</p>
     </div>`;
 
-  const past = state.data.settlements.slice().sort((a, b) => String(b.Month).localeCompare(String(a.Month))).slice(0, 6);
+  const past = state.data.settlements
+    .filter(x => state.property === "All" || !x.Property || x.Property === "All" || x.Property === state.property)
+    .slice().sort((a, b) => String(b.Month).localeCompare(String(a.Month))).slice(0, 6);
   const history = `
     <p class="section-title">Past settlements</p>
     <div class="list-card">
@@ -1632,17 +1815,18 @@ function bindPartners() {
   const add = document.getElementById("addPartnerBtn");
   if (add) add.addEventListener("click", () => requirePartnerAdmin(openAddPartnerModal));
   const btn = document.getElementById("settleBtn");
-  if (btn) btn.addEventListener("click", async () => {
-    const s = settlementCalc(state.month, state.report);
+  if (btn) btn.addEventListener("click", () => requirePartnerAdmin(async () => {
+    const props = state.property === "All" ? CONFIG.PROPERTIES : [state.property];
+    const s = settlementCalc(state.month, state.report, props);
     btn.disabled = true;
     try {
       for (const t of s.transfers) {
-        await apiPost("addSettlement", { Month: state.month, FromPartner: t.from, ToPartner: t.to, Amount: t.amount, Date: todayISO(), Notes: "" });
+        await apiPost("addSettlement", { Month: state.month, Property: state.property, FromPartner: t.from, ToPartner: t.to, Amount: t.amount, Date: todayISO(), Notes: state.property === "All" ? "" : state.property }, { adminPassword: partnerAdminPassword });
       }
       toast("Settlement saved");
       await loadData();
     } catch (err) { btn.disabled = false; toast("Couldn't save: " + err.message); }
-  });
+  }));
 }
 
 /* ---------- share editor ---------- */
@@ -1779,7 +1963,23 @@ function confirmTogglePartner(name) {
 function renderExpense() {
   const expenses = filtered(state.data.expense).slice().sort((a, b) => new Date(b.Date) - new Date(a.Date));
   if (!expenses.length) return `<div class="empty-state">No expenses logged yet. Tap + to add one.</div>`;
-  return `<div class="list-card">` + expenses.map(e => `
+  const totalExp = expenses.reduce((s, e) => s + Number(e.Amount || 0), 0);
+  const byCat = {};
+  let foodSum = 0;
+  expenses.forEach(e => {
+    const cat = e.Category || "Other";
+    const amt = Number(e.Amount || 0);
+    byCat[cat] = (byCat[cat] || 0) + amt;
+    if (isFood(cat)) foodSum += amt;
+  });
+  const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const summaryCards = `
+    <div class="stat-grid-2" style="margin-bottom:14px;">
+      <div class="stat-card"><div class="stat-icon red">${STAT_ICONS.receipt}</div><p class="label">Total expenses</p><p class="value">${rupee(totalExp)}</p></div>
+      ${foodSum > 0 ? `<div class="stat-card"><div class="stat-icon amber">${STAT_ICONS.clock}</div><p class="label">Food (all items)</p><p class="value">${rupee(foodSum)}</p></div>` : ""}
+      ${sortedCats.map(([cat, amt]) => `<div class="stat-card"><p class="label">${cat}</p><p class="value">${rupee(amt)}</p></div>`).join("")}
+    </div>`;
+  return summaryCards + `<p class="section-title">All expenses<span class="count">${expenses.length} entries</span></p><div class="list-card">` + expenses.map(e => `
     <div class="activity-row">
       <div class="activity-left">
         ${avatarChip(e.Category || "Expense", "sm")}
@@ -1846,13 +2046,27 @@ function render() {
   if (state.tab === "trends") { content.innerHTML = renderTrends(); fab.style.display = "none"; bindMonthNav(); }
   if (state.tab === "partners") { content.innerHTML = renderPartners(); fab.style.display = "none"; bindMonthNav(); bindPartners(); }
   triggerFade(content);
+  maybeShowPendingProofPopup();
 }
 
 /* ============================================================ MODAL SHELL */
+function switchTab(tab, fromPop) {
+  if (!tab) tab = "home";
+  if (state.tab !== tab) {
+    state.tab = tab;
+    if (!fromPop && window.history && history.pushState) {
+      history.pushState({ tab }, "", "#" + tab);
+    }
+    render();
+  }
+}
 function closeModal() { document.getElementById("modalRoot").innerHTML = ""; }
 function openModal(html) {
   document.getElementById("modalRoot").innerHTML = `<div class="modal-overlay" id="modalOverlay"><div class="modal-sheet"><div class="modal-handle"></div>${html}</div></div>`;
   document.getElementById("modalOverlay").addEventListener("click", e => { if (e.target.id === "modalOverlay") closeModal(); });
+  if (window.history && history.pushState && !(history.state && history.state.modal)) {
+    history.pushState({ tab: state.tab, modal: true }, "", "#" + state.tab);
+  }
 }
 function openActionSheet(title, actions) {
   openModal(`
@@ -1868,6 +2082,49 @@ function openActionSheet(title, actions) {
 }
 
 /* ============================================================ ROOMS: ADD */
+function openEditRoomModal(room) {
+  if (!room) return;
+  const st = room.SharingType || (Number(room.Beds) === 1 ? "Single" : (Number(room.Beds) === 3 ? "Triple" : "Double"));
+  openModal(`
+    <p class="modal-title">Edit room</p>
+    <form id="editRoomForm">
+      <div class="field"><label>Property</label>
+        <select name="Property">${CONFIG.PROPERTIES.map(p => `<option value="${p}" ${p === room.Property ? "selected" : ""}>${p}</option>`).join("")}</select>
+      </div>
+      <div class="field"><label>Room number / name</label><input name="RoomNumber" value="${room.RoomNumber}" required></div>
+      <div class="field"><label>Sharing type</label>
+        <select name="SharingType" id="editRoomSharing">
+          <option value="Single" ${st === "Single" ? "selected" : ""}>Single sharing</option>
+          <option value="Double" ${st === "Double" ? "selected" : ""}>Double sharing</option>
+          <option value="Triple" ${st === "Triple" ? "selected" : ""}>Triple sharing</option>
+        </select>
+      </div>
+      <div class="field"><label>Beds (capacity)</label><input name="Beds" id="editRoomBeds" type="number" min="1" value="${room.Beds}" required></div>
+      <p class="field-error" id="editRoomErr"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn cancel" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn submit">Save room</button>
+      </div>
+    </form>
+  `);
+  document.getElementById("editRoomSharing").addEventListener("change", e => {
+    const map = { Single: 1, Double: 2, Triple: 3 };
+    if (map[e.target.value]) document.getElementById("editRoomBeds").value = map[e.target.value];
+  });
+  document.getElementById("editRoomForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const payload = Object.fromEntries(new FormData(e.target).entries());
+    payload.ID = room.ID;
+    try {
+      await apiPost("updateRoom", payload);
+      closeModal(); toast("Room updated"); await loadData();
+    } catch (err) {
+      document.getElementById("editRoomErr").textContent = err.message;
+      document.getElementById("editRoomErr").style.display = "block";
+    }
+  });
+}
+
 function openAddRoomModal() {
   openModal(`
     <p class="modal-title">Add room</p>
@@ -2055,6 +2312,13 @@ function tenantFormFields(t) {
     <div class="field"><label>Room</label>
       <select name="RoomID" id="tenantRoomSelect">${roomOptionsFor(property, t ? t.RoomID : null)}</select>
     </div>
+    <div class="field"><label>Room sharing type</label>
+      <select name="SharingType" id="tenantSharingSelect">
+        <option value="Single" ${t && t.SharingType === "Single" ? "selected" : ""}>Single sharing</option>
+        <option value="Double" ${!t || t.SharingType === "Double" ? "selected" : ""}>Double sharing</option>
+        <option value="Triple" ${t && t.SharingType === "Triple" ? "selected" : ""}>Triple sharing</option>
+      </select>
+    </div>
     <div class="field"><label>Tenant name</label><input name="Name" value="${t ? t.Name : ""}" required></div>
     <div class="field"><label>Phone</label><input name="Phone" type="tel" value="${t ? t.Phone : ""}"></div>
     <div class="field"><label>Monthly rent (₹)</label><input name="RentAmount" id="tenantRentInput" type="number" min="0" value="${t ? t.RentAmount : ""}" required></div>
@@ -2126,8 +2390,8 @@ function bindTenantBillingPreview() {
       previewEl.textContent = "No initial due will be created — first due starts on the next billing cycle.";
       return;
     }
-    const amt = (days >= dim) ? rent : Math.round((rent / dim) * days);
-    previewEl.textContent = `First due (${bsm}): ${rupee(amt)} for ${days} day${days === 1 ? "" : "s"}${days >= dim ? " (full month)" : ""}. Set 0 to skip.`;
+    const amt = (days >= 30 || days >= dim) ? rent : Math.min(rent, Math.round((rent / 30) * days));
+    previewEl.textContent = `First due (${bsm}): ${rupee(amt)} for ${days} day${days === 1 ? "" : "s"}${(days >= 30 || days >= dim) ? " (full month)" : ""}. Set 0 to skip.`;
   }
 
   [rentEl, ciEl, dueDayEl, bsmEl].forEach(el => {
@@ -2399,13 +2663,20 @@ function openAddExpenseModal() {
       <div class="field"><label>Amount (₹)</label><input name="Amount" type="number" min="0" required></div>
       <div class="field"><label>Date</label><input name="Date" type="date" value="${todayISO()}" required></div>
       <div class="field"><label>Paid by</label>
-        <select name="PaidBy">${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}</select>
+        <select name="PaidBySelect" id="paidBySelect">
+          ${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}
+          <option value="__other__">+ Outside party (3rd person)</option>
+        </select>
+      </div>
+      <div class="field" id="paidByOtherField" style="display:none;">
+        <label>Outside party name</label>
+        <input name="PaidByOther" id="paidByOtherInput" placeholder="e.g. Suresh">
       </div>
       <div class="field"><label>Notes (optional)</label><textarea name="Notes"></textarea></div>
       <p class="field-error" id="expenseErr"></p>
       <div class="modal-actions">
         <button type="button" class="btn cancel" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn submit">Save expense</button>
+        <button type="submit" class="btn submit" id="saveExpenseBtn">Save expense</button>
       </div>
     </form>
   `);
@@ -2420,29 +2691,224 @@ function openAddExpenseModal() {
     catOtherField.style.display = isOther ? "block" : "none";
     catOtherInput.required = isOther;
   });
+  const paidBySelect = document.getElementById("paidBySelect");
+  const paidByOtherField = document.getElementById("paidByOtherField");
+  const paidByOtherInput = document.getElementById("paidByOtherInput");
+  paidBySelect.addEventListener("change", () => {
+    const isOther = paidBySelect.value === "__other__";
+    paidByOtherField.style.display = isOther ? "block" : "none";
+    paidByOtherInput.required = isOther;
+  });
   document.getElementById("expenseForm").addEventListener("submit", async e => {
     e.preventDefault();
+    const saveBtn = document.getElementById("saveExpenseBtn");
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+    const errEl = document.getElementById("expenseErr");
+    errEl.style.display = "none";
+
     const payload = Object.fromEntries(new FormData(e.target).entries());
     payload.Category = (payload.CategorySelect === "__other__" ? payload.CategoryOther : payload.CategorySelect || "").trim();
+    payload.PaidBy = (payload.PaidBySelect === "__other__" ? payload.PaidByOther : payload.PaidBySelect || "").trim();
     delete payload.CategorySelect;
     delete payload.CategoryOther;
+    delete payload.PaidBySelect;
+    delete payload.PaidByOther;
     if (!payload.Category) {
-      document.getElementById("expenseErr").textContent = "Please enter a category name.";
-      document.getElementById("expenseErr").style.display = "block";
+      errEl.textContent = "Please enter a category name.";
+      errEl.style.display = "block";
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save expense";
+      return;
+    }
+    if (!payload.PaidBy) {
+      errEl.textContent = "Please enter who paid.";
+      errEl.style.display = "block";
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save expense";
       return;
     }
     try {
       await apiPost("addExpense", payload);
       closeModal(); toast("Expense saved"); await loadData();
     } catch (err) {
-      document.getElementById("expenseErr").textContent = err.message;
-      document.getElementById("expenseErr").style.display = "block";
+      errEl.textContent = err.message;
+      errEl.style.display = "block";
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save expense";
     }
   });
 }
 
+/* ============================================================ PAYMENT PROOFS & PUBLIC PAY PAGE */
+function openProofReviewModal(proofId) {
+  const proof = (state.data.paymentProofs || []).find(p => p.ID === proofId);
+  if (!proof) return;
+  openModal(`
+    <p class="modal-title">Confirm payment — ${proof.TenantName}</p>
+    <p class="modal-subtitle">${proof.Property} · Room ${proof.RoomNumber || "—"} · Submitted ${fmtDate(proof.SubmittedAt)}</p>
+    ${proof.ScreenshotData ? `<div style="margin:10px 0;text-align:center;"><img src="${proof.ScreenshotData}" alt="Payment screenshot" style="max-width:100%;max-height:280px;border-radius:12px;border:1px solid var(--border);"></div>` : ""}
+    <form id="proofConfirmForm">
+      <div class="field"><label>Amount received (₹)</label><input name="amount" type="number" min="0" value="${proof.Amount}" required></div>
+      <div class="field"><label>Payment mode</label>
+        <select name="paymentMode">${allModes().map(m => `<option value="${m}" ${m === proof.PaymentMode ? "selected" : ""}>${m}</option>`).join("")}</select>
+      </div>
+      ${proof.Notes ? `<p class="field-hint">Tenant note: ${proof.Notes}</p>` : ""}
+      <p class="field-error" id="proofErr"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn danger" id="rejectProofBtn">Reject</button>
+        <button type="submit" class="btn submit" id="confirmProofBtn">Confirm payment</button>
+      </div>
+    </form>
+  `);
+  document.getElementById("proofConfirmForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = document.getElementById("confirmProofBtn");
+    btn.disabled = true; btn.textContent = "Confirming...";
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await apiPost("confirmPaymentProof", { id: proof.ID, amount: f.amount, paymentMode: f.paymentMode });
+      closeModal(); toast("Payment confirmed & reminders stopped"); await loadData();
+    } catch (err) {
+      btn.disabled = false; btn.textContent = "Confirm payment";
+      document.getElementById("proofErr").textContent = err.message;
+      document.getElementById("proofErr").style.display = "block";
+    }
+  });
+  document.getElementById("rejectProofBtn").addEventListener("click", async () => {
+    try {
+      await apiPost("rejectPaymentProof", { id: proof.ID });
+      closeModal(); toast("Screenshot rejected"); await loadData();
+    } catch (err) { toast(err.message); }
+  });
+}
+
+let proofPopupShown = false;
+function maybeShowPendingProofPopup() {
+  if (proofPopupShown) return;
+  const pending = (state.data.paymentProofs || []).filter(p => p.Status === "Pending");
+  if (pending.length && !document.getElementById("modalOverlay")) {
+    proofPopupShown = true;
+    openProofReviewModal(pending[0].ID);
+  }
+}
+
+async function renderPublicPayPage(tenantId) {
+  document.getElementById("lockScreen").style.display = "none";
+  document.querySelector(".sidebar").style.display = "none";
+  document.getElementById("fabBtn").style.display = "none";
+  const content = document.getElementById("content");
+  content.innerHTML = `<div class="state-msg"><div class="spinner"></div>Loading payment details…</div>`;
+  try {
+    const res = await fetch(CONFIG.APPS_SCRIPT_URL + "?token=" + encodeURIComponent(CONFIG.APP_TOKEN || ""));
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Could not load");
+    state.data = json.data;
+    const t = state.data.tenants.find(x => x.ID === tenantId);
+    if (!t) { content.innerHTML = `<div class="setup-banner">Tenant record not found.</div>`; return; }
+    const b = tenantDueBreakup(t.ID);
+    const allowedUpis = allowedUpiOptionsFor(t.Property);
+    const upiButtons = allowedUpis.map(u => {
+      const configured = u.id && !u.id.includes("YOUR_");
+      const href = configured
+        ? `upi://pay?pa=${encodeURIComponent(u.id)}&pn=${encodeURIComponent(u.name)}&am=${b.total}&cu=INR&tn=${encodeURIComponent("Rent " + t.Name + " Rm " + (t.RoomNumber || ""))}`
+        : "";
+      return configured
+        ? `<a href="${href}" class="btn submit" style="display:block;text-align:center;text-decoration:none;width:100%;margin-top:10px;">Pay ${rupee(b.total)} via ${u.label}</a>
+           <p class="field-hint" style="text-align:center;margin-top:4px;">${u.label}: <b>${u.id}</b></p>`
+        : `<p class="field-hint" style="margin-top:8px;">${u.label}: UPI ID not set yet in CONFIG.UPI_OPTIONS.</p>`;
+    }).join("");
+
+    content.innerHTML = `
+      <div style="max-width:480px;margin:0 auto;">
+        <div class="hero" style="margin-bottom:16px;">
+          <p class="hero-label">${t.Property} · Room ${t.RoomNumber || "—"}</p>
+          <p class="hero-value">${rupee(b.total)}</p>
+          <p class="hero-sub">Total due for ${t.Name}</p>
+        </div>
+        <div class="list-card" style="margin-bottom:14px;">
+          <p class="section-title" style="margin-top:0;">Payment breakup</p>
+          ${b.prevRent > 0 ? `<div class="kv"><span>Previous rent due</span><span>${rupee(b.prevRent)}</span></div>` : ""}
+          ${b.curRent > 0 ? `<div class="kv"><span>Rent for ${monthLabelShort(monthKey(new Date()))}</span><span>${rupee(b.curRent)}</span></div>` : ""}
+          ${b.secTotal > 0 ? `<div class="kv"><span>Security deposit due</span><span>${rupee(b.secTotal)}</span></div>` : ""}
+          <div class="kv total"><span>Total payable</span><span>${rupee(b.total)}</span></div>
+          ${b.total > 0 ? upiButtons : `<div class="result-banner">All dues are paid!</div>`}
+        </div>
+        <div class="list-card">
+          <p class="section-title" style="margin-top:0;">Already paid? Upload screenshot</p>
+          <form id="publicProofForm">
+            <div class="field"><label>Amount paid (₹)</label><input name="Amount" type="number" min="1" value="${b.total || t.RentAmount}" required></div>
+            <div class="field"><label>Paid to (only allowed UPI for ${t.Property})</label>
+              <select name="PaymentMode" required>${allowedUpis.map(u => `<option value="${u.label}">${u.label}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>Payment screenshot</label><input type="file" id="proofFile" accept="image/*" required></div>
+            <div class="field"><label>UTR / Notes (optional)</label><input name="Notes" placeholder="e.g. Paid via GPay"></div>
+            <p class="field-error" id="pubProofErr"></p>
+            <button type="submit" class="btn submit" id="pubProofBtn" style="width:100%;">Submit screenshot</button>
+          </form>
+        </div>
+      </div>`;
+
+    document.getElementById("publicProofForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const btn = document.getElementById("pubProofBtn");
+      const file = document.getElementById("proofFile").files[0];
+      if (!file) return;
+      btn.disabled = true; btn.textContent = "Uploading...";
+      try {
+        const compressed = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              const scale = Math.min(1, 720 / Math.max(img.width, img.height));
+              const c = document.createElement("canvas");
+              c.width = Math.round(img.width * scale);
+              c.height = Math.round(img.height * scale);
+              c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+              resolve(c.toDataURL("image/jpeg", 0.7));
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const f = Object.fromEntries(new FormData(e.target).entries());
+        await apiPost("submitPaymentProof", {
+          TenantID: t.ID, TenantName: t.Name, Property: t.Property, RoomNumber: t.RoomNumber,
+          Amount: Number(f.Amount), PaymentMode: f.PaymentMode || "UPI", ScreenshotData: compressed, Notes: f.Notes || ""
+        });
+        content.innerHTML = `<div class="list-card" style="max-width:480px;margin:24px auto;text-align:center;"><p style="font-size:28px;">✅</p><p class="modal-title">Screenshot submitted!</p><p class="modal-subtitle">Thank you, ${t.Name}. Your payment is pending manager confirmation.</p></div>`;
+      } catch (err) {
+        btn.disabled = false; btn.textContent = "Submit screenshot";
+        document.getElementById("pubProofErr").textContent = err.message;
+        document.getElementById("pubProofErr").style.display = "block";
+      }
+    });
+  } catch (err) {
+    content.innerHTML = `<div class="setup-banner">Could not load payment page: ${err.message}</div>`;
+  }
+}
+
 /* ============================================================ INIT */
 function startApp() {
+  if (window.history && history.replaceState) {
+    history.replaceState({ tab: "home" }, "", "#home");
+  }
+  window.addEventListener("popstate", e => {
+    if (document.getElementById("modalOverlay")) {
+      closeModal();
+      return;
+    }
+    const targetTab = (e.state && e.state.tab) ? e.state.tab : "home";
+    if (state.tab !== targetTab) {
+      switchTab(targetTab, true);
+    } else if (state.tab !== "home") {
+      switchTab("home", true);
+    }
+  });
   render();
   loadData();
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
@@ -2479,7 +2945,10 @@ function initLockScreen() {
 let alreadyUnlocked = false;
 try { alreadyUnlocked = sessionStorage.getItem("cozy_unlocked") === "1"; } catch (err) {}
 
-if (CONFIG.APP_PIN && !alreadyUnlocked) {
+const payTenantId = new URLSearchParams(window.location.search).get("pay");
+if (payTenantId) {
+  renderPublicPayPage(payTenantId);
+} else if (CONFIG.APP_PIN && !alreadyUnlocked) {
   initLockScreen();
 } else {
   startApp();
