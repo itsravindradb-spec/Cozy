@@ -1230,11 +1230,17 @@ function renderRooms() {
   const tenants = filtered(state.data.tenants);
   const bookings = filtered(state.data.bookings).filter(b => b.Status === "Active");
 
+  const paxOf = t => Math.max(1, Number(t.Pax || 1));
   const totalBeds = rooms.reduce((s, r) => s + Number(r.Beds || 0), 0);
-  const occupied = tenants.filter(t => t.Status === "Active").length;
-  const notice = tenants.filter(t => t.Status === "Notice").length;
+  const occupied = tenants.filter(t => t.Status === "Active").reduce((s, t) => s + paxOf(t), 0);
+  const notice = tenants.filter(t => t.Status === "Notice").reduce((s, t) => s + paxOf(t), 0);
   const hotel = bookings.length;
-  const vacant = Math.max(0, totalBeds - occupied - notice - hotel);
+  const vacant = rooms.reduce((s, r) => {
+    const inR = state.data.tenants.filter(t => t.RoomID === r.ID && t.Status !== "Vacated");
+    const rOcc = inR.reduce((a, t) => a + paxOf(t), 0);
+    const rBk = inR.length ? 0 : (activeBookingForRoom(r.ID) ? 1 : 0);
+    return s + Math.max(0, Number(r.Beds || 0) - rOcc - rBk);
+  }, 0);
 
   const summary = `
     <div class="stat-grid-2">
@@ -1251,7 +1257,7 @@ function renderRooms() {
 
   const cards = `<div class="cards-grid">` + rooms.map(r => {
     const inRoom = state.data.tenants.filter(t => t.RoomID === r.ID && t.Status !== "Vacated");
-    const occCount = inRoom.filter(t => t.Status === "Active").length + inRoom.filter(t => t.Status === "Notice").length;
+    const occCount = inRoom.filter(t => t.Status === "Active" || t.Status === "Notice").reduce((s, t) => s + paxOf(t), 0);
     const booking = inRoom.length ? null : activeBookingForRoom(r.ID);
 
     let statusBlock;
