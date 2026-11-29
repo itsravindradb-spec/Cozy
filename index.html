@@ -2550,29 +2550,50 @@ function openStartNoticeModal(t) {
 
 /* ============================================================ DEPOSIT RETURN */
 function openReturnDepositModal(t) {
+  const b = tenantDueBreakup(t.ID);
+  const dep = Number(t.Deposit || 0);
+  const defaultAdj = Math.min(dep, b.rentTotal);
+  const defaultRefund = Math.max(0, dep - defaultAdj);
   openModal(`
     <p class="modal-title">Return deposit — ${t.Name}</p>
-    <p class="modal-subtitle">This logs the payout as an expense and marks the tenant vacated.</p>
+    <p class="modal-subtitle">Deposit: ${rupee(dep)}${b.rentTotal > 0 ? ` · Open rent due: ${rupee(b.rentTotal)}` : " · No open rent due"}. Marks tenant vacated.</p>
     <form id="depositForm">
-      <div class="field"><label>Amount to return (₹)</label><input name="amount" type="number" min="0" value="${t.Deposit || 0}" required></div>
-      <div class="field"><label>Paid from</label>
+      <div class="field"><label>Adjust against due rent (₹)</label>
+        <input name="adjustAmount" id="depAdjustInput" type="number" min="0" max="${Math.max(dep, b.rentTotal)}" value="${defaultAdj}" required>
+      </div>
+      <div class="field"><label>Cash amount to return (₹)</label>
+        <input name="amount" id="depRefundInput" type="number" min="0" value="${defaultRefund}" required>
+      </div>
+      <div class="field" id="depPaidByField" style="${defaultRefund > 0 ? "" : "display:none;"}"><label>Paid from</label>
         <select name="paidBy">${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}</select>
       </div>
       <div class="field"><label>Notes (optional)</label><textarea name="notes"></textarea></div>
       <p class="field-error" id="depositErr"></p>
       <div class="modal-actions">
         <button type="button" class="btn cancel" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn submit">Return deposit</button>
+        <button type="submit" class="btn submit">Confirm settlement</button>
       </div>
     </form>
   `);
+  const adjEl = document.getElementById("depAdjustInput");
+  const refEl = document.getElementById("depRefundInput");
+  const pbField = document.getElementById("depPaidByField");
+  adjEl.addEventListener("input", () => {
+    const adj = Math.max(0, Number(adjEl.value) || 0);
+    const rem = Math.max(0, dep - adj);
+    refEl.value = rem;
+    pbField.style.display = rem > 0 ? "block" : "none";
+  });
+  refEl.addEventListener("input", () => {
+    pbField.style.display = (Number(refEl.value) || 0) > 0 ? "block" : "none";
+  });
   document.getElementById("depositForm").addEventListener("submit", async e => {
     e.preventDefault();
     const payload = Object.fromEntries(new FormData(e.target).entries());
     payload.id = t.ID;
     try {
       await apiPost("returnDeposit", payload);
-      closeModal(); toast("Deposit returned"); await loadData();
+      closeModal(); toast("Deposit settled & tenant vacated"); await loadData();
     } catch (err) {
       document.getElementById("depositErr").textContent = err.message;
       document.getElementById("depositErr").style.display = "block";
