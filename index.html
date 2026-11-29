@@ -893,7 +893,7 @@ function openReceiptModal(tenant, info) {
 /* ============================================================ API */
 const CACHE_KEY = "cozy_cache_v2";
 function applyData(d) {
-  ["rooms", "tenants", "dues", "payments", "expense", "bookings", "settlements", "partners", "shares"].forEach(k => { state.data[k] = d[k] || []; });
+  ["rooms", "tenants", "dues", "payments", "expense", "bookings", "settlements", "partners", "shares", "paymentProofs"].forEach(k => { state.data[k] = d[k] || []; });
 }
 async function loadData() {
   if (!CONFIG.APPS_SCRIPT_URL || CONFIG.APPS_SCRIPT_URL.includes("PASTE_YOUR")) {
@@ -2862,12 +2862,12 @@ async function renderPublicPayPage(tenantId) {
           reader.onload = ev => {
             const img = new Image();
             img.onload = () => {
-              const scale = Math.min(1, 720 / Math.max(img.width, img.height));
+              const scale = Math.min(1, 480 / Math.max(img.width, img.height));
               const c = document.createElement("canvas");
               c.width = Math.round(img.width * scale);
               c.height = Math.round(img.height * scale);
               c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-              resolve(c.toDataURL("image/jpeg", 0.7));
+              resolve(c.toDataURL("image/jpeg", 0.6));
             };
             img.onerror = reject;
             img.src = ev.target.result;
