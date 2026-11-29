@@ -1341,7 +1341,7 @@ function headcounts(key) {
     if (!out && t.Status === "Vacated") return;
     for (let d = 1; d <= days; d++) {
       const day = new Date(y, m, d);
-      if (ci <= day && (!out || out >= day)) personDays[t.Property]++;
+      if (ci <= day && (!out || out >= day)) personDays[t.Property] += Math.max(1, Number(t.Pax || 1));
     }
   });
   const avg = {};
@@ -2318,6 +2318,9 @@ function tenantFormFields(t) {
         <option value="Double" ${!t || t.SharingType === "Double" ? "selected" : ""}>Double sharing</option>
         <option value="Triple" ${t && t.SharingType === "Triple" ? "selected" : ""}>Triple sharing</option>
       </select>
+    </div>
+    <div class="field"><label>No. of people (Pax, for food split)</label>
+      <input name="Pax" type="number" min="1" max="10" value="${t && t.Pax ? t.Pax : 1}" required>
     </div>
     <div class="field"><label>Tenant name</label><input name="Name" value="${t ? t.Name : ""}" required></div>
     <div class="field"><label>Phone</label><input name="Phone" type="tel" value="${t ? t.Phone : ""}"></div>
