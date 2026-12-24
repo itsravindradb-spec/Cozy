@@ -428,7 +428,7 @@
   .cat-bar-fill{ height:100%; border-radius:5px; transition:width .6s var(--ease-spring); }
   .cat-bar-value{ font-size:12.5px; font-weight:700; text-align:right; font-variant-numeric:tabular-nums; }
   .pnl-div-chart{ margin-top:16px; position:relative; }
-  .pnl-div-grid{ position:relative; display:flex; gap:6px; height:128px; }
+  .pnl-div-grid{ position:relative; display:flex; gap:8px; height:142px; }
   .pnl-zero-line{ position:absolute; left:0; right:0; top:50%; height:1.5px; background:rgba(255,255,255,.45); transform:translateY(-50%); z-index:1; pointer-events:none; }
   .pnl-div-col{ flex:1; min-width:0; display:flex; flex-direction:column; position:relative; z-index:2; height:100%; }
   .pnl-div-half{ flex:1; display:flex; flex-direction:column; align-items:center; width:100%; min-height:0; }
@@ -438,12 +438,12 @@
   .sparkline-amt.pos{ color:#5CE69A; margin-bottom:3px; }
   .sparkline-amt.neg{ color:#FF7A72; margin-top:3px; }
   .sparkline-amt.zero{ color:rgba(255,255,255,.7); margin-bottom:3px; }
-  .sparkline-bar{ width:100%; max-width:26px; min-height:2px; transition:height .5s var(--ease-spring); }
+  .sparkline-bar{ width:100%; max-width:44px; min-height:2px; transition:height .5s var(--ease-spring); }
   .sparkline-bar.pos{ background:linear-gradient(180deg, #5CE69A, #16A34A); border-radius:4px 4px 0 0; }
   .sparkline-bar.neg{ background:linear-gradient(180deg, #EF4444, #FF7A72); border-radius:0 0 4px 4px; }
   .sparkline-bar.zero{ background:rgba(255,255,255,.45); border-radius:2px; }
   .sparkline-bar.active-m{ box-shadow:0 0 0 1.5px rgba(255,255,255,.95); }
-  .sparkline-labels{ display:flex; gap:6px; margin-top:8px; }
+  .sparkline-labels{ display:flex; gap:8px; margin-top:8px; }
   .sparkline-labels span{ flex:1; text-align:center; font-size:9.5px; color:#CFE9DD; font-weight:600; }
   .sparkline-labels span.active-m{ color:#fff; font-weight:800; }
   .pnl-div-legend{ display:flex; justify-content:center; gap:14px; margin-top:8px; font-size:10px; font-weight:600; color:rgba(255,255,255,.8); }
@@ -455,6 +455,22 @@
   .home-period-row .month-nav{ flex:1; margin-bottom:0; }
   .period-pill{ border:1px solid var(--border); background:var(--surface); color:var(--ink-soft); font-size:12px; font-weight:700; padding:0 12px; height:50px; border-radius:var(--radius-md); cursor:pointer; font-family:inherit; white-space:nowrap; transition:all .15s; }
   .period-pill.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
+
+
+  .sync-btn{ border:1px solid var(--border); background:var(--surface); color:var(--primary); font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:20px; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:4px; transition:opacity .15s, transform .15s; white-space:nowrap; }
+  .sync-btn:active{ transform:scale(.94); }
+  .sync-btn.syncing{ opacity:.65; pointer-events:none; }
+
+  .room-group-bar{ grid-column:1 / -1; margin:14px 0 8px; display:flex; align-items:center; }
+  .room-group-bar:first-child{ margin-top:2px; }
+  .room-group-badge{
+    display:inline-flex; align-items:center; gap:6px;
+    background:linear-gradient(135deg, #2563EB, #1D4ED8);
+    color:#fff;
+    font-size:12.5px; font-weight:800; letter-spacing:.02em;
+    padding:6px 14px; border-radius:999px;
+    box-shadow:0 4px 12px rgba(37,99,235,.28);
+  }
 
   /* Unified Tenant Cards */
   .tenant-card{ display:flex; flex-direction:column; height:100%; }
@@ -713,7 +729,10 @@
 <div id="app">
   <aside class="sidebar">
     <header class="topbar">
-      <p class="topbar-title">Cozy Properties</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+        <p class="topbar-title" style="margin:0;">Cozy Properties</p>
+        <button id="syncNowBtn" class="sync-btn" title="Sync latest Google Sheet data" aria-label="Sync now">↻ Sync</button>
+      </div>
       <div class="property-filter" id="propertyFilter"></div>
     </header>
     <div class="tabbar-wrap">
@@ -939,40 +958,96 @@ const CACHE_KEY = "cozy_cache_v2";
 function applyData(d) {
   ["rooms", "tenants", "dues", "payments", "expense", "bookings", "settlements", "partners", "shares", "paymentProofs"].forEach(k => { state.data[k] = d[k] || []; });
 }
-async function loadData() {
+let _syncing = false;
+let _lastSyncAt = 0;
+
+function setSyncBtnState(busy) {
+  const btn = document.getElementById("syncNowBtn");
+  if (!btn) return;
+  btn.classList.toggle("syncing", busy);
+  btn.textContent = busy ? "↻ Syncing…" : "↻ Sync";
+}
+
+async function loadData(opts) {
+  const silent = !!(opts && opts.silent);
+  const manual = !!(opts && opts.manual);
+  if (_syncing) return;
   if (!CONFIG.APPS_SCRIPT_URL || CONFIG.APPS_SCRIPT_URL.includes("PASTE_YOUR")) {
     state.error = "setup";
     state.loaded = true;
     render();
     return;
   }
-  // Show the last saved data instantly, then refresh in the background
+  // Show last saved data instantly so app opens fast, then sync live from Google Sheet
   if (!state.loaded) {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
       if (c && c.data) { applyData(c.data); state.loaded = true; state.fromCache = true; render(); }
     } catch (err) {}
   }
+  _syncing = true;
+  if (!silent) setSyncBtnState(true);
   try {
-    const url = CONFIG.APPS_SCRIPT_URL + "?action=getData&token=" + encodeURIComponent(CONFIG.APP_TOKEN || "");
-    const res = await fetch(url);
+    const url = CONFIG.APPS_SCRIPT_URL + "?action=getData&token=" + encodeURIComponent(CONFIG.APP_TOKEN || "") + "&_t=" + Date.now();
+    const res = await fetch(url, { cache: "no-store" });
     const json = await res.json();
     if (!json.ok) {
       if (json.error === "Unauthorized") { state.error = "unauthorized"; state.loaded = true; render(); return; }
       throw new Error(json.error || "Unknown error");
     }
+    const prevHash = localStorage.getItem(CACHE_KEY + "_h") || "";
+    const newRaw = JSON.stringify(json.data);
+    const changed = !state.loaded || state.fromCache || manual || (newRaw.length + ":" + newRaw.slice(0, 120) + ":" + newRaw.slice(-120)) !== prevHash || newRaw !== (window._lastDataRaw || "");
     applyData(json.data);
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data: json.data })); } catch (err) {}
+    window._lastDataRaw = newRaw;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data: json.data }));
+      localStorage.setItem(CACHE_KEY + "_h", newRaw.length + ":" + newRaw.slice(0, 120) + ":" + newRaw.slice(-120));
+    } catch (err) {}
     state.error = null;
     state.fromCache = false;
+    _lastSyncAt = Date.now();
+    if (manual) toast("Synced latest Google Sheet data");
+    if (changed || !silent) {
+      state.loaded = true;
+      render();
+    }
   } catch (err) {
     console.error(err);
-    if (state.fromCache) { toast("Offline. Showing your last saved data."); }
-    else { state.error = "network"; state.errMsg = String((err && err.message) || err); }
+    if (!silent) {
+      if (state.fromCache) { toast("Offline. Showing your last saved data."); }
+      else { state.error = "network"; state.errMsg = String((err && err.message) || err); }
+      state.loaded = true;
+      render();
+    }
+  } finally {
+    _syncing = false;
+    setSyncBtnState(false);
   }
-  state.loaded = true;
-  render();
 }
+
+// Auto-sync when returning to the app or every 30s while open (skips if a modal is open)
+document.addEventListener("DOMContentLoaded", () => {
+  const sb = document.getElementById("syncNowBtn");
+  if (sb) sb.addEventListener("click", () => loadData({ manual: true }));
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.loaded && Date.now() - _lastSyncAt > 4000) {
+    const modalOpen = (document.getElementById("modalRoot") || {}).innerHTML;
+    if (!modalOpen) loadData({ silent: true });
+  }
+});
+window.addEventListener("focus", () => {
+  if (state.loaded && Date.now() - _lastSyncAt > 4000) {
+    const modalOpen = (document.getElementById("modalRoot") || {}).innerHTML;
+    if (!modalOpen) loadData({ silent: true });
+  }
+});
+setInterval(() => {
+  if (document.hidden || !state.loaded) return;
+  const modalOpen = (document.getElementById("modalRoot") || {}).innerHTML;
+  if (!modalOpen) loadData({ silent: true });
+}, 30000);
 
 async function apiPost(action, payload, extra) {
   const bodyObj = Object.assign({ action, payload, token: CONFIG.APP_TOKEN || "" }, extra || {});
@@ -1277,7 +1352,7 @@ function renderTenants() {
   });
 
   return `<div class="cards-grid">` + Object.keys(groups).sort().map(key => `
-    <p class="room-group-title">${key}</p>
+    <div class="room-group-bar"><span class="room-group-badge">🚪 ${key}</span></div>
     ${groups[key].map(t => {
       const openDues = tenantOpenDues(t.ID).filter(d => dueBalance(d) > 0);
       const rentDues = openDues.filter(d => d.Period !== "Security Deposit" && d.Period !== "Security");
