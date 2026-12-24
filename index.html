@@ -472,6 +472,75 @@
     box-shadow:0 4px 12px rgba(37,99,235,.28);
   }
 
+
+  /* Tenant Ledger Search & Bank Statement */
+  .ledger-search-box{
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:12px 14px; margin-bottom:14px; box-shadow:var(--shadow-xs);
+  }
+  .ledger-search-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .ledger-search-title{ font-size:12.5px; font-weight:800; color:var(--primary); letter-spacing:.02em; text-transform:uppercase; }
+  .ledger-input-row{ display:flex; gap:8px; align-items:center; }
+  .ledger-input{
+    flex:1; width:100%; border:1.5px solid var(--border); border-radius:10px;
+    padding:10px 12px; font-size:14px; font-family:inherit; background:var(--bg); color:var(--ink);
+  }
+  .ledger-input:focus{ outline:none; border-color:var(--primary); background:#fff; }
+  .ledger-count{ font-size:12px; font-weight:700; color:var(--ink-soft); margin:10px 0 6px; }
+  .ledger-match-list{ display:flex; flex-direction:column; gap:8px; }
+  .ledger-match-card{
+    display:flex; justify-content:space-between; align-items:center; gap:10px;
+    padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg);
+    cursor:pointer; text-align:left; width:100%; font-family:inherit; transition:border-color .15s, background .15s;
+  }
+  .ledger-match-card:active{ background:var(--primary-tint); border-color:var(--primary); }
+  .ledger-match-name{ font-size:14px; font-weight:800; color:var(--ink); margin:0 0 2px; }
+  .ledger-match-meta{ font-size:11.5px; color:var(--ink-soft); margin:0; }
+  .ledger-meta-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; background:var(--bg); border-radius:10px; padding:10px 12px; margin:10px 0; font-size:12px; }
+  .ledger-meta-grid .lbl{ font-size:10px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.03em; }
+  .ledger-meta-grid .val{ font-size:13px; font-weight:700; color:var(--ink); margin-top:1px; }
+  .ledger-summary-3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:12px; }
+  .ledger-sum-box{ background:var(--bg); border-radius:10px; padding:8px 6px; text-align:center; }
+  .ledger-sum-box .lbl{ font-size:9.5px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; }
+  .ledger-sum-box .val{ font-size:13.5px; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .ledger-sum-box .val.dr{ color:var(--negative); }
+  .ledger-sum-box .val.cr{ color:var(--dev); }
+  .ledger-table-wrap{ overflow-x:auto; border:1px solid var(--border); border-radius:10px; max-height:52vh; overflow-y:auto; }
+  .ledger-table{ width:100%; border-collapse:collapse; font-size:11.5px; min-width:430px; }
+  .ledger-table th{ position:sticky; top:0; background:var(--primary); color:#fff; text-align:left; padding:8px 7px; font-weight:700; font-size:10.5px; z-index:1; }
+  .ledger-table th.num, .ledger-table td.num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .ledger-table td{ padding:8px 7px; border-bottom:1px solid var(--border); vertical-align:top; color:var(--ink); }
+  .ledger-table tr:last-child td{ border-bottom:none; }
+  .ledger-table tr.row-pay td{ background:rgba(22,163,74,.04); }
+  .ledger-table tr.row-due td{ background:rgba(220,38,38,.02); }
+  .ledger-dr{ color:var(--negative); font-weight:700; }
+  .ledger-cr{ color:var(--dev); font-weight:700; }
+  .ledger-bal.due{ color:var(--negative); font-weight:800; }
+  .ledger-bal.ok{ color:var(--dev); font-weight:800; }
+  .ledger-sub-note{ display:block; font-size:10px; color:var(--ink-soft); margin-top:2px; }
+
+
+  /* Expense Partner Filter & Monthly Partner Statement */
+  .partner-filter-bar{ display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:12px; -webkit-overflow-scrolling:touch; }
+  .pf-pill{
+    flex-shrink:0; border:1px solid var(--border); background:var(--surface); color:var(--ink-soft);
+    font-size:12px; font-weight:700; padding:6px 13px; border-radius:999px; cursor:pointer; font-family:inherit;
+    transition:all .15s; white-space:nowrap;
+  }
+  .pf-pill.active{ background:var(--primary); color:#fff; border-color:var(--primary); box-shadow:0 3px 8px rgba(31,92,79,.25); }
+  .stmt-card{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:14px; margin-top:14px; box-shadow:var(--shadow-xs); }
+  .stmt-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  .stmt-subhead{ font-size:11.5px; font-weight:800; color:var(--primary); text-transform:uppercase; letter-spacing:.04em; margin:14px 0 6px; }
+  .stmt-table-wrap{ overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
+  .stmt-table{ width:100%; border-collapse:collapse; font-size:11.5px; min-width:440px; }
+  .stmt-table th{ background:var(--bg); color:var(--ink-soft); text-align:left; padding:7px 8px; font-weight:700; font-size:10.5px; text-transform:uppercase; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .stmt-table th.num, .stmt-table td.num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .stmt-table td{ padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top; color:var(--ink); }
+  .stmt-table tr:last-child td{ border-bottom:none; }
+  .stmt-table tfoot td{ background:var(--bg); font-weight:800; border-top:1.5px solid var(--border); }
+  .stmt-pos{ color:var(--dev); font-weight:800; }
+  .stmt-neg{ color:var(--negative); font-weight:800; }
+
   /* Unified Tenant Cards */
   .tenant-card{ display:flex; flex-direction:column; height:100%; }
   .tenant-card .list-card-top{ align-items:center; min-height:46px; }
@@ -1341,9 +1410,222 @@ function tenantOpenDues(tenantId) {
     .sort((a, b) => new Date(a.DueDate) - new Date(b.DueDate));
 }
 
+
+function escHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function buildLedgerSearchResults(query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return "";
+  const matches = (state.data.tenants || []).filter(t =>
+    String(t.Name || "").toLowerCase().includes(q)
+  ).sort((a, b) => {
+    const rank = { Active: 0, Notice: 1, Vacated: 2 };
+    const r = (rank[a.Status] ?? 9) - (rank[b.Status] ?? 9);
+    return r !== 0 ? r : String(a.Name || "").localeCompare(String(b.Name || ""));
+  });
+  if (!matches.length) {
+    return `<p class="ledger-count">No tenant found matching "${escHtml(query)}" in any property.</p>`;
+  }
+  const propsFound = [...new Set(matches.map(m => m.Property).filter(Boolean))];
+  return `
+    <p class="ledger-count">${matches.length} tenant${matches.length === 1 ? "" : "s"} found for "${escHtml(query)}" · Property: <strong>${propsFound.join(", ")}</strong></p>
+    <div class="ledger-match-list">
+      ${matches.map(t => `
+        <button type="button" class="ledger-match-card" data-ledger-id="${t.ID}">
+          <div>
+            <p class="ledger-match-name">${escHtml(t.Name)}</p>
+            <p class="ledger-match-meta">${escHtml(t.Property)} · Room ${escHtml(t.RoomNumber || "—")} · In: ${fmtDate(t.CheckInDate)}${t.MoveOutDate ? " → Out: " + fmtDate(t.MoveOutDate) : ""}</p>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <span class="chip ${statusChipClass(t.Status)}">${escHtml(t.Status)}</span>
+            <p class="ledger-match-meta" style="margin-top:4px;font-weight:700;">${rupee(t.RentAmount)}/mo</p>
+          </div>
+        </button>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderLedgerSearchBox() {
+  const q = state.ledgerQuery || "";
+  return `
+    <div class="ledger-search-box">
+      <div class="ledger-search-head">
+        <span class="ledger-search-title">📒 Tenant Ledger (All Time)</span>
+        <span style="font-size:11px;color:var(--ink-soft);">Active &amp; Old</span>
+      </div>
+      <div class="ledger-input-row">
+        <input type="search" id="ledgerSearchInput" class="ledger-input" placeholder="Search tenant name across all properties…" value="${escHtml(q)}" autocomplete="off" />
+        ${q ? `<button type="button" class="mini-btn icon" id="ledgerClearBtn" title="Clear search">✕</button>` : ""}
+      </div>
+      <div id="ledgerSearchResults">${buildLedgerSearchResults(q)}</div>
+    </div>
+  `;
+}
+
+function bindLedgerSearch() {
+  const inp = document.getElementById("ledgerSearchInput");
+  const resEl = document.getElementById("ledgerSearchResults");
+  const clr = document.getElementById("ledgerClearBtn");
+  const wireMatchClicks = () => {
+    document.querySelectorAll("[data-ledger-id]").forEach(btn => {
+      btn.addEventListener("click", () => openTenantLedgerModal(btn.dataset.ledgerId));
+    });
+  };
+  if (inp) {
+    inp.addEventListener("input", () => {
+      state.ledgerQuery = inp.value;
+      if (resEl) resEl.innerHTML = buildLedgerSearchResults(inp.value);
+      wireMatchClicks();
+    });
+  }
+  if (clr) {
+    clr.addEventListener("click", () => {
+      state.ledgerQuery = "";
+      render();
+    });
+  }
+  wireMatchClicks();
+}
+
+function openTenantLedgerModal(tenantId) {
+  const t = (state.data.tenants || []).find(x => x.ID === tenantId);
+  if (!t) return;
+
+  const dues = (state.data.dues || []).filter(d => d.TenantID === t.ID);
+  const payments = (state.data.payments || []).filter(p => p.TenantID === t.ID);
+
+  // Build chronological bank-ledger entries
+  const entries = [];
+  dues.forEach(d => {
+    const amt = Number(d.AmountDue || 0);
+    if (amt <= 0) return;
+    const isSec = d.Period === "Security Deposit" || d.Period === "Security";
+    const dt = d.DueDate || (/^\d{4}-\d{2}/.test(String(d.Period || "")) ? String(d.Period).slice(0, 7) + "-01" : t.CheckInDate || "");
+    entries.push({
+      date: dt,
+      sortType: 0, // dues appear before payments on same day
+      rowCls: "row-due",
+      title: isSec ? "Security Deposit Due" : `Rent Due · ${periodLabel(d.Period)}`,
+      sub: `Room ${d.RoomNumber || t.RoomNumber || "—"}`,
+      debit: amt,
+      credit: 0
+    });
+  });
+
+  payments.forEach(p => {
+    const cash = Number(p.Amount || 0);
+    const disc = Number(p.Discount || 0);
+    const who = personForMode(p.PaymentMode) || "";
+    const dueObj = dues.find(d => d.ID === p.DueID);
+    const perLbl = dueObj ? ` (${periodLabel(dueObj.Period)})` : "";
+    if (cash > 0) {
+      entries.push({
+        date: p.Date || "",
+        sortType: 1,
+        rowCls: "row-pay",
+        title: `Paid${perLbl} → ${p.PaymentMode || "—"}`,
+        sub: [who ? `To: ${who}` : "", p.Notes || ""].filter(Boolean).join(" · "),
+        debit: 0,
+        credit: cash
+      });
+    }
+    if (disc > 0) {
+      entries.push({
+        date: p.Date || "",
+        sortType: 2,
+        rowCls: "row-pay",
+        title: `Discount / Security Adjusted${perLbl}`,
+        sub: p.Notes || "Adjusted against due",
+        debit: 0,
+        credit: disc
+      });
+    }
+  });
+
+  entries.sort((a, b) => {
+    const da = a.date ? new Date(a.date).getTime() : 0;
+    const db = b.date ? new Date(b.date).getTime() : 0;
+    if (da !== db) return da - db;
+    return a.sortType - b.sortType;
+  });
+
+  let runBal = 0;
+  let totalDr = 0;
+  let totalCr = 0;
+  const rowsHtml = entries.map(e => {
+    totalDr += e.debit;
+    totalCr += e.credit;
+    runBal += (e.debit - e.credit);
+    const balCls = runBal > 0.5 ? "due" : "ok";
+    const balStr = runBal > 0.5 ? rupee(runBal) : (runBal < -0.5 ? `+${rupee(Math.abs(runBal))} adv` : "₹0");
+    return `
+      <tr class="${e.rowCls}">
+        <td style="white-space:nowrap;">${e.date ? fmtDate(e.date) : "—"}</td>
+        <td><strong>${escHtml(e.title)}</strong>${e.sub ? `<span class="ledger-sub-note">${escHtml(e.sub)}</span>` : ""}</td>
+        <td class="num ${e.debit ? "ledger-dr" : ""}">${e.debit ? rupee(e.debit) : "—"}</td>
+        <td class="num ${e.credit ? "ledger-cr" : ""}">${e.credit ? rupee(e.credit) : "—"}</td>
+        <td class="num ledger-bal ${balCls}">${balStr}</td>
+      </tr>
+    `;
+  }).join("");
+
+  const netCls = runBal > 0.5 ? "dr" : "cr";
+  const netStr = runBal > 0.5 ? rupee(runBal) : (runBal < -0.5 ? `${rupee(Math.abs(runBal))} adv` : "₹0 (Settled)");
+
+  const firstDue = dues
+    .filter(d => d.Period !== "Security Deposit" && d.Period !== "Security")
+    .sort((a, b) => new Date(a.DueDate || 0) - new Date(b.DueDate || 0))[0];
+
+  openModal(`
+    <p class="modal-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <span>📒 ${escHtml(t.Name)}</span>
+      <span class="chip ${statusChipClass(t.Status)}">${escHtml(t.Status)}</span>
+    </p>
+    <p class="modal-subtitle">${escHtml(t.Property)} · Room ${escHtml(t.RoomNumber || "—")}${t.Phone ? " · " + escHtml(t.Phone) : ""}</p>
+
+    <div class="ledger-meta-grid">
+      <div><div class="lbl">Check-in</div><div class="val">${t.CheckInDate ? fmtDate(t.CheckInDate) : "—"}</div></div>
+      <div><div class="lbl">${t.MoveOutDate ? "Move-out" : "Monthly Rent"}</div><div class="val">${t.MoveOutDate ? fmtDate(t.MoveOutDate) : rupee(t.RentAmount)}</div></div>
+      <div><div class="lbl">First Rent Due</div><div class="val">${firstDue ? `${periodLabel(firstDue.Period)} · ${rupee(firstDue.AmountDue)}` : "—"}</div></div>
+      <div><div class="lbl">Security Deposit</div><div class="val">${rupee(t.Deposit || 0)}${t.DepositReturned === "Yes" ? " (Ret.)" : ""}</div></div>
+    </div>
+
+    <div class="ledger-summary-3">
+      <div class="ledger-sum-box"><div class="lbl">Total Due (Dr)</div><div class="val dr">${rupee(totalDr)}</div></div>
+      <div class="ledger-sum-box"><div class="lbl">Total Paid (Cr)</div><div class="val cr">${rupee(totalCr)}</div></div>
+      <div class="ledger-sum-box"><div class="lbl">Net Balance</div><div class="val ${netCls}">${netStr}</div></div>
+    </div>
+
+    <div class="ledger-table-wrap">
+      <table class="ledger-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Particulars</th>
+            <th class="num">Debit</th>
+            <th class="num">Credit</th>
+            <th class="num">Balance</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || `<tr><td colspan="5" style="text-align:center;padding:18px;color:var(--ink-soft);">No dues or payments recorded for this tenant yet.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="modal-actions" style="margin-top:14px;">
+      <button type="button" class="btn cancel" onclick="window.print()">🖨 Print</button>
+      <button type="button" class="btn primary" onclick="closeModal()">Close</button>
+    </div>
+  `);
+}
+
 function renderTenants() {
   const tenants = filtered(state.data.tenants);
-  if (!tenants.length) return `<div class="empty-state">No tenants for this property yet. Tap + to add one.</div>`;
+  if (!tenants.length) return renderLedgerSearchBox() + `<div class="empty-state">No tenants for this property yet. Tap + to add one.</div>`;
 
   const groups = {};
   tenants.forEach(t => {
@@ -1351,7 +1633,7 @@ function renderTenants() {
     (groups[key] = groups[key] || []).push(t);
   });
 
-  return `<div class="cards-grid">` + Object.keys(groups).sort().map(key => `
+  return renderLedgerSearchBox() + `<div class="cards-grid">` + Object.keys(groups).sort().map(key => `
     <div class="room-group-bar"><span class="room-group-badge">🚪 ${key}</span></div>
     ${groups[key].map(t => {
       const openDues = tenantOpenDues(t.ID).filter(d => dueBalance(d) > 0);
@@ -1416,6 +1698,7 @@ function renderTenants() {
 }
 
 function bindTenantActions() {
+  bindLedgerSearch();
   document.querySelectorAll('[data-action="pay"]').forEach(btn => {
     btn.addEventListener("click", () => openRecordPaymentModal(btn.dataset.id));
   });
@@ -1876,6 +2159,173 @@ function settlementCalc(key, r, props) {
 }
 const signed = n => (Math.round(n) >= 0 ? "+" : "-") + rupeeS(Math.abs(n));
 
+function buildPartnerMonthlyStatement() {
+  const m = state.month || monthKey(new Date());
+  const propTag = state.property === "All" ? "All properties" : state.property;
+  const dues = filtered(state.data.dues).filter(d => dueMonthKey(d) === m);
+  const payments = filtered(state.data.payments).filter(p => monthKeyOfDate(p.Date) === m);
+  const expenses = filtered(state.data.expense).filter(e => monthKeyOfDate(e.Date) === m)
+    .slice().sort((a, b) => new Date(a.Date) - new Date(b.Date));
+  const bookings = filtered(state.data.bookings).filter(b => monthKeyOfDate(b.CheckInDate) === m);
+
+  // Build tenant-wise rows combining dues & payments for this month
+  const tMap = {};
+  const ensureT = (tid, name, room, prop) => {
+    const key = tid || ("name:" + (name || "Unknown"));
+    if (!tMap[key]) tMap[key] = { name: name || "—", room: room || "—", prop: prop || "", due: 0, paid: 0, disc: 0, collectors: [] };
+    return tMap[key];
+  };
+  dues.forEach(d => {
+    const isSec = d.Period === "Security Deposit" || d.Period === "Security";
+    const row = ensureT(d.TenantID, d.TenantName + (isSec ? " (Sec)" : ""), d.RoomNumber, d.Property);
+    row.due += Number(d.AmountDue || 0);
+  });
+  payments.forEach(p => {
+    const dObj = state.data.dues.find(d => d.ID === p.DueID);
+    const isSec = dObj && (dObj.Period === "Security Deposit" || dObj.Period === "Security");
+    const row = ensureT(p.TenantID, (p.TenantName || "—") + (isSec ? " (Sec)" : ""), dObj ? dObj.RoomNumber : "", p.Property);
+    const amt = Number(p.Amount || 0);
+    const disc = Number(p.Discount || 0);
+    row.paid += amt;
+    row.disc += disc;
+    if (amt > 0) {
+      const who = personForMode(p.PaymentMode) || p.PaymentMode || "—";
+      const label = who + (p.PaymentMode && p.PaymentMode !== who ? ` (${p.PaymentMode})` : "");
+      if (!row.collectors.includes(label)) row.collectors.push(label);
+    }
+  });
+  const tenantRows = Object.values(tMap).sort((a, b) => String(a.room).localeCompare(String(b.room), undefined, { numeric: true }));
+  const totDue = tenantRows.reduce((s, r) => s + r.due, 0);
+  const totPaid = tenantRows.reduce((s, r) => s + r.paid, 0);
+  const totDisc = tenantRows.reduce((s, r) => s + r.disc, 0);
+  const totBal = Math.max(0, totDue - totPaid - totDisc);
+
+  // Hotel income total for partner summary
+  const hotelPaid = bookings.reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
+  const totExp = expenses.reduce((s, e) => s + Number(e.Amount || 0), 0);
+
+  // Partner-wise collection & expense summary
+  const ppl = getPeople();
+  const pNames = new Set(Object.keys(ppl).filter(n => ppl[n].active));
+  payments.forEach(p => { const w = personForMode(p.PaymentMode); if (w) pNames.add(w); });
+  bookings.forEach(b => { const w = personForMode(b.PaymentMode); if (w) pNames.add(w); });
+  expenses.forEach(e => { if (e.PaidBy) pNames.add(e.PaidBy); });
+
+  const sumRows = [...pNames].map(name => {
+    const rentCol = payments.filter(p => personForMode(p.PaymentMode) === name).reduce((s, p) => s + Number(p.Amount || 0), 0);
+    const hotCol = bookings.filter(b => personForMode(b.PaymentMode) === name).reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
+    const expPaid = expenses.filter(e => e.PaidBy === name).reduce((s, e) => s + Number(e.Amount || 0), 0);
+    const collected = rentCol + hotCol;
+    return { name, rentCol, hotCol, collected, expPaid, inHand: collected - expPaid };
+  }).filter(r => r.collected !== 0 || r.expPaid !== 0 || (ppl[r.name] && ppl[r.name].active));
+
+  const sumCol = sumRows.reduce((s, r) => s + r.collected, 0);
+  const sumExp = sumRows.reduce((s, r) => s + r.expPaid, 0);
+  const sumHand = sumCol - sumExp;
+
+  return `
+    <div class="stmt-card">
+      <div class="stmt-head">
+        <div>
+          <p style="font-size:15px;font-weight:800;margin:0;color:var(--ink);">Monthly Partner Statement</p>
+          <p style="font-size:12px;color:var(--ink-soft);margin:2px 0 0;">${monthLabelLong(m)} · ${propTag}</p>
+        </div>
+        <button type="button" class="mini-btn" style="flex:0 0 auto;padding:6px 12px;" onclick="window.print()">🖨 Print</button>
+      </div>
+
+      <p class="stmt-subhead">1. Tenant-wise rent due &amp; collected</p>
+      <div class="stmt-table-wrap">
+        <table class="stmt-table">
+          <thead>
+            <tr>
+              <th>Room</th>
+              <th>Tenant</th>
+              <th class="num">Due</th>
+              <th class="num">Paid</th>
+              <th>Collected by</th>
+              <th class="num">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tenantRows.length ? tenantRows.map(r => {
+              const bal = Math.max(0, r.due - r.paid - r.disc);
+              return `<tr>
+                <td>${escHtml(r.room)}</td>
+                <td><b>${escHtml(r.name)}</b>${state.property === "All" && r.prop ? `<span class="ledger-sub-note">${escHtml(r.prop)}</span>` : ""}</td>
+                <td class="num">${rupee(r.due)}</td>
+                <td class="num stmt-pos">${r.paid ? rupee(r.paid) : "—"}${r.disc ? `<span class="ledger-sub-note">Adj ${rupee(r.disc)}</span>` : ""}</td>
+                <td>${r.collectors.length ? escHtml(r.collectors.join(", ")) : "—"}</td>
+                <td class="num ${bal > 0 ? "stmt-neg" : "stmt-pos"}">${bal > 0 ? rupee(bal) : "₹0"}</td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--ink-soft);padding:12px;">No tenant dues or payments for this month.</td></tr>`}
+          </tbody>
+          ${tenantRows.length ? `<tfoot><tr>
+            <td colspan="2">Total${hotelPaid ? ` (+ Hotel ${rupee(hotelPaid)})` : ""}</td>
+            <td class="num">${rupee(totDue)}</td>
+            <td class="num stmt-pos">${rupee(totPaid)}</td>
+            <td></td>
+            <td class="num ${totBal > 0 ? "stmt-neg" : "stmt-pos"}">${rupee(totBal)}</td>
+          </tr></tfoot>` : ""}
+        </table>
+      </div>
+
+      <p class="stmt-subhead">2. Expense details</p>
+      <div class="stmt-table-wrap">
+        <table class="stmt-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Category &amp; notes</th>
+              <th>Paid by</th>
+              <th class="num">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${expenses.length ? expenses.map(e => `<tr>
+              <td style="white-space:nowrap;">${fmtDate(e.Date)}</td>
+              <td><b>${escHtml(e.Category || "Expense")}</b>${(e.Notes || (state.property === "All" && e.Property)) ? `<span class="ledger-sub-note">${escHtml([state.property === "All" ? e.Property : "", e.Notes || ""].filter(Boolean).join(" · "))}</span>` : ""}</td>
+              <td>${escHtml(e.PaidBy || "—")}</td>
+              <td class="num stmt-neg">${rupee(e.Amount)}</td>
+            </tr>`).join("") : `<tr><td colspan="4" style="text-align:center;color:var(--ink-soft);padding:12px;">No expenses logged for this month.</td></tr>`}
+          </tbody>
+          ${expenses.length ? `<tfoot><tr>
+            <td colspan="3">Total expenses</td>
+            <td class="num stmt-neg">${rupee(totExp)}</td>
+          </tr></tfoot>` : ""}
+        </table>
+      </div>
+
+      <p class="stmt-subhead">3. Partner-wise in-hand balance</p>
+      <div class="stmt-table-wrap">
+        <table class="stmt-table">
+          <thead>
+            <tr>
+              <th>Partner</th>
+              <th class="num">Collected</th>
+              <th class="num">Expense paid</th>
+              <th class="num">In-hand balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sumRows.map(r => `<tr>
+              <td><b>${escHtml(r.name)}</b>${r.hotCol > 0 ? `<span class="ledger-sub-note">Rent ${rupee(r.rentCol)} · Hotel ${rupee(r.hotCol)}</span>` : ""}</td>
+              <td class="num stmt-pos">${rupee(r.collected)}</td>
+              <td class="num stmt-neg">${rupee(r.expPaid)}</td>
+              <td class="num ${r.inHand >= 0 ? "stmt-pos" : "stmt-neg"}">${r.inHand < 0 ? "-" : ""}${rupee(Math.abs(r.inHand))}</td>
+            </tr>`).join("")}
+          </tbody>
+          <tfoot><tr>
+            <td>Total</td>
+            <td class="num stmt-pos">${rupee(sumCol)}</td>
+            <td class="num stmt-neg">${rupee(sumExp)}</td>
+            <td class="num ${sumHand >= 0 ? "stmt-pos" : "stmt-neg"}">${sumHand < 0 ? "-" : ""}${rupee(Math.abs(sumHand))}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 function renderPartners() {
   const key = state.month;
   const props = state.property === "All" ? CONFIG.PROPERTIES : [state.property];
@@ -1982,7 +2432,7 @@ function renderPartners() {
       ${past.length ? past.map(x => `<div class="kv"><span>${monthLabelShort(String(x.Month))} · ${x.FromPartner} to ${x.ToPartner}</span><span>${rupee(x.Amount)}</span></div>`).join("") : `<p class="empty-state">Nothing recorded yet.</p>`}
     </div>`;
 
-  return monthNavHtml() + sharing + settle + split + partnerList + history;
+  return monthNavHtml() + sharing + settle + buildPartnerMonthlyStatement() + split + partnerList + history;
 }
 
 let partnerAdminPassword = "";
@@ -2173,8 +2623,28 @@ function confirmTogglePartner(name) {
 
 /* ============================================================ EXPENSE */
 function renderExpense() {
-  const expenses = filtered(state.data.expense).slice().sort((a, b) => new Date(b.Date) - new Date(a.Date));
-  if (!expenses.length) return `<div class="empty-state">No expenses logged yet. Tap + to add one.</div>`;
+  const isAll = !!state.expenseAllTime;
+  const selM = state.month || monthKey(new Date());
+  const rawExp = filtered(state.data.expense).slice().sort((a, b) => new Date(b.Date) - new Date(a.Date));
+  const monthBar = `
+    <div class="home-period-row">
+      ${monthNavHtml()}
+      <button type="button" class="period-pill ${isAll ? "active" : ""}" id="expAllBtn">${isAll ? "All time ✓" : "All time"}</button>
+    </div>`;
+  const allExp = isAll ? rawExp : rawExp.filter(e => monthKeyOfDate(e.Date) === selM);
+  const partnerOpts = [...new Set([
+    ...Object.keys(getPeople()).filter(n => getPeople()[n].active),
+    ...rawExp.map(e => String(e.PaidBy || "").trim()).filter(Boolean)
+  ])];
+  const selP = state.expensePartner || "All";
+  const filterBar = `
+    <div class="partner-filter-bar">
+      <button type="button" class="pf-pill ${selP === "All" ? "active" : ""}" data-exp-partner="All">All partners</button>
+      ${partnerOpts.map(p => `<button type="button" class="pf-pill ${selP === p ? "active" : ""}" data-exp-partner="${escHtml(p)}">${escHtml(p)}</button>`).join("")}
+    </div>`;
+  const periodTag = isAll ? "All time" : monthLabelLong(selM);
+  const expenses = selP === "All" ? allExp : allExp.filter(e => String(e.PaidBy || "").trim() === selP);
+  if (!expenses.length) return monthBar + filterBar + `<div class="empty-state">${selP === "All" ? `No expenses logged for ${periodTag}. Tap + to add one.` : `No expenses paid by ${escHtml(selP)} for ${periodTag}.`}</div>`;
   const totalExp = expenses.reduce((s, e) => s + Number(e.Amount || 0), 0);
   const byCat = {};
   let foodSum = 0;
@@ -2187,11 +2657,11 @@ function renderExpense() {
   const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const summaryCards = `
     <div class="stat-grid-2" style="margin-bottom:14px;">
-      <div class="stat-card"><div class="stat-icon red">${STAT_ICONS.receipt}</div><p class="label">Total expenses</p><p class="value">${rupee(totalExp)}</p></div>
+      <div class="stat-card"><div class="stat-icon red">${STAT_ICONS.receipt}</div><p class="label">Total expenses${selP !== "All" ? " · " + escHtml(selP) : ""}</p><p class="value">${rupee(totalExp)}</p></div>
       ${foodSum > 0 ? `<div class="stat-card"><div class="stat-icon amber">${STAT_ICONS.clock}</div><p class="label">Food (all items)</p><p class="value">${rupee(foodSum)}</p></div>` : ""}
       ${sortedCats.map(([cat, amt]) => `<div class="stat-card"><p class="label">${cat}</p><p class="value">${rupee(amt)}</p></div>`).join("")}
     </div>`;
-  return summaryCards + `<p class="section-title">All expenses<span class="count">${expenses.length} entries</span></p><div class="list-card">` + expenses.map(e => `
+  return monthBar + filterBar + summaryCards + `<p class="section-title">${selP === "All" ? "All expenses" : escHtml(selP) + "'s expenses"} · ${periodTag}<span class="count">${expenses.length} entries</span></p><div class="list-card">` + expenses.map(e => `
     <div class="activity-row">
       <div class="activity-left">
         ${avatarChip(e.Category || "Expense", "sm")}
@@ -2206,6 +2676,27 @@ function renderExpense() {
       </div>
     </div>
   `).join("") + `</div>`;
+}
+
+function bindExpense() {
+  document.querySelectorAll("[data-mnav]").forEach(b => b.addEventListener("click", () => {
+    state.expenseAllTime = false;
+    state.month = shiftMonth(state.month, Number(b.dataset.mnav));
+    render();
+  }));
+  const allBtn = document.getElementById("expAllBtn");
+  if (allBtn) {
+    allBtn.addEventListener("click", () => {
+      state.expenseAllTime = !state.expenseAllTime;
+      render();
+    });
+  }
+  document.querySelectorAll("[data-exp-partner]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.expensePartner = btn.dataset.expPartner;
+      render();
+    });
+  });
 }
 
 /* ============================================================ MAIN RENDER */
@@ -2254,7 +2745,7 @@ function render() {
   if (state.tab === "home") { content.innerHTML = renderHome(); fab.style.display = "none"; bindHome(); }
   if (state.tab === "tenants") { content.innerHTML = renderTenants(); showFab(openAddTenantModal); bindTenantActions(); }
   if (state.tab === "rooms") { content.innerHTML = renderRooms(); showFab(openAddRoomModal); bindRoomActions(); }
-  if (state.tab === "expense") { content.innerHTML = renderExpense(); showFab(openAddExpenseModal); }
+  if (state.tab === "expense") { content.innerHTML = renderExpense(); showFab(openAddExpenseModal); bindExpense(); }
   if (state.tab === "trends") { content.innerHTML = renderTrends(); fab.style.display = "none"; bindMonthNav(); }
   if (state.tab === "partners") { content.innerHTML = renderPartners(); fab.style.display = "none"; bindMonthNav(); bindPartners(); }
   triggerFade(content);
@@ -2682,7 +3173,7 @@ function openEditTenantModal(tenant) {
 function openTenantManageSheet(tenantId) {
   const t = state.data.tenants.find(x => x.ID === tenantId);
   if (!t) return;
-  const actions = [{ label: "Edit tenant", onClick: () => openEditTenantModal(t) }];
+  const actions = [{ label: "📒 View full ledger", onClick: () => openTenantLedgerModal(t.ID) }, { label: "Edit tenant", onClick: () => openEditTenantModal(t) }];
   const lastPayment = state.data.payments.filter(p => p.TenantID === t.ID).sort((a, b) => new Date(b.Date) - new Date(a.Date))[0];
   if (lastPayment) actions.push({ label: "Resend last receipt (WhatsApp)", onClick: () => resendReceipt(t, lastPayment) });
   if (t.Status === "Active") actions.push({ label: "Start notice period", onClick: () => openStartNoticeModal(t) });
