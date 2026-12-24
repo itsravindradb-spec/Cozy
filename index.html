@@ -427,10 +427,54 @@
   .cat-bar-track{ height:9px; border-radius:5px; background:var(--bg); overflow:hidden; }
   .cat-bar-fill{ height:100%; border-radius:5px; transition:width .6s var(--ease-spring); }
   .cat-bar-value{ font-size:12.5px; font-weight:700; text-align:right; font-variant-numeric:tabular-nums; }
-  .sparkline-row{ display:flex; align-items:flex-end; gap:5px; height:44px; margin-top:14px; }
-  .sparkline-bar{ flex:1; border-radius:3px 3px 0 0; background:rgba(255,255,255,.55); min-height:3px; transition:height .5s var(--ease-spring); }
-  .sparkline-labels{ display:flex; gap:5px; margin-top:5px; }
-  .sparkline-labels span{ flex:1; text-align:center; font-size:9px; color:#CFE9DD; font-weight:600; }
+  .pnl-div-chart{ margin-top:16px; position:relative; }
+  .pnl-div-grid{ position:relative; display:flex; gap:6px; height:128px; }
+  .pnl-zero-line{ position:absolute; left:0; right:0; top:50%; height:1.5px; background:rgba(255,255,255,.45); transform:translateY(-50%); z-index:1; pointer-events:none; }
+  .pnl-div-col{ flex:1; min-width:0; display:flex; flex-direction:column; position:relative; z-index:2; height:100%; }
+  .pnl-div-half{ flex:1; display:flex; flex-direction:column; align-items:center; width:100%; min-height:0; }
+  .pnl-div-half.top{ justify-content:flex-end; padding-bottom:1px; }
+  .pnl-div-half.bot{ justify-content:flex-start; padding-top:1px; }
+  .sparkline-amt{ font-size:8.5px; font-weight:800; line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
+  .sparkline-amt.pos{ color:#5CE69A; margin-bottom:3px; }
+  .sparkline-amt.neg{ color:#FF7A72; margin-top:3px; }
+  .sparkline-amt.zero{ color:rgba(255,255,255,.7); margin-bottom:3px; }
+  .sparkline-bar{ width:100%; max-width:26px; min-height:2px; transition:height .5s var(--ease-spring); }
+  .sparkline-bar.pos{ background:linear-gradient(180deg, #5CE69A, #16A34A); border-radius:4px 4px 0 0; }
+  .sparkline-bar.neg{ background:linear-gradient(180deg, #EF4444, #FF7A72); border-radius:0 0 4px 4px; }
+  .sparkline-bar.zero{ background:rgba(255,255,255,.45); border-radius:2px; }
+  .sparkline-bar.active-m{ box-shadow:0 0 0 1.5px rgba(255,255,255,.95); }
+  .sparkline-labels{ display:flex; gap:6px; margin-top:8px; }
+  .sparkline-labels span{ flex:1; text-align:center; font-size:9.5px; color:#CFE9DD; font-weight:600; }
+  .sparkline-labels span.active-m{ color:#fff; font-weight:800; }
+  .pnl-div-legend{ display:flex; justify-content:center; gap:14px; margin-top:8px; font-size:10px; font-weight:600; color:rgba(255,255,255,.8); }
+  .pnl-div-legend span{ display:flex; align-items:center; gap:5px; }
+  .pnl-div-dot{ width:8px; height:8px; border-radius:2px; display:inline-block; }
+  .pnl-div-dot.pos{ background:#5CE69A; }
+  .pnl-div-dot.neg{ background:#FF7A72; }
+  .home-period-row{ display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .home-period-row .month-nav{ flex:1; margin-bottom:0; }
+  .period-pill{ border:1px solid var(--border); background:var(--surface); color:var(--ink-soft); font-size:12px; font-weight:700; padding:0 12px; height:50px; border-radius:var(--radius-md); cursor:pointer; font-family:inherit; white-space:nowrap; transition:all .15s; }
+  .period-pill.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
+
+  /* Unified Tenant Cards */
+  .tenant-card{ display:flex; flex-direction:column; height:100%; }
+  .tenant-card .list-card-top{ align-items:center; min-height:46px; }
+  .tenant-card .list-card-id{ flex:1; min-width:0; }
+  .tenant-card .list-card-id > div{ min-width:0; }
+  .tenant-card .list-card-title{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tenant-card .list-card-sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tenant-card .chip-row{ flex-shrink:0; flex-wrap:nowrap; }
+  .tenant-metrics{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:11px; padding:10px 12px; background:var(--bg); border-radius:10px; align-items:center; }
+  .tenant-metric-label{ font-size:10.5px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.03em; margin-bottom:2px; }
+  .tenant-metric-val{ font-size:16px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums; line-height:1.15; }
+  .tenant-metric-val.pos{ color:var(--dev); }
+  .tenant-metric-val.neg{ color:var(--negative); }
+  .tenant-metric-val.warn{ color:var(--notice); }
+  .tenant-metric-right{ text-align:right; }
+  .tenant-due-note{ font-size:11.5px; font-weight:600; color:var(--ink-soft); margin-top:8px; min-height:16px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tenant-due-note.overdue{ color:var(--negative); font-weight:700; }
+  .tenant-due-note.ok{ color:var(--dev); }
+  .tenant-card .list-card-actions{ margin-top:auto; padding-top:11px; }
 
   /* Modal */
   @keyframes overlayIn{ from{ opacity:0; } to{ opacity:1; } }
@@ -577,7 +621,7 @@
     .modal-handle{ display:none; }
 
     /* Two-column card grids for room and tenant lists */
-    .cards-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:12px; align-items:start; }
+    .cards-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:12px; align-items:stretch; }
     .cards-grid .room-group-title{ grid-column:1 / -1; margin-top:10px; }
     .cards-grid .list-card, .cards-grid .room-card{ margin-bottom:0; }
 
@@ -1004,14 +1048,42 @@ function renderTabbar() {
 }
 
 /* ============================================================ HOME */
+function shortRupee(n) {
+  const abs = Math.abs(Number(n) || 0);
+  const sign = n < 0 ? "-" : (n > 0 ? "+" : "");
+  if (abs === 0) return "₹0";
+  if (abs >= 100000) {
+    const v = abs / 100000;
+    return `${sign}₹${v >= 10 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, "")}L`;
+  }
+  if (abs >= 1000) {
+    const v = abs / 1000;
+    return `${sign}₹${v >= 10 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  return `${sign}₹${Math.round(abs)}`;
+}
+
+function dueMonthKey(d) {
+  const p = String(d.Period || "").trim();
+  if (/^\d{4}-\d{2}/.test(p)) return p.slice(0, 7);
+  return monthKeyOfDate(d.DueDate);
+}
+
 function renderHome() {
-  const dues = filtered(state.data.dues);
-  const payments = filtered(state.data.payments);
-  const expense = filtered(state.data.expense);
-  const bookings = filtered(state.data.bookings);
+  const isAll = !!state.homeAllTime;
+  const selM = state.month || monthKey(new Date());
+  const allDues = filtered(state.data.dues);
+  const allPayments = filtered(state.data.payments);
+  const allExpense = filtered(state.data.expense);
+  const allBookings = filtered(state.data.bookings);
+
+  const dues = isAll ? allDues : allDues.filter(d => dueMonthKey(d) === selM);
+  const payments = isAll ? allPayments : allPayments.filter(p => monthKeyOfDate(p.Date) === selM);
+  const expense = isAll ? allExpense : allExpense.filter(e => monthKeyOfDate(e.Date) === selM);
+  const bookings = isAll ? allBookings : allBookings.filter(b => monthKeyOfDate(b.CheckInDate) === selM);
 
   const totalRent = dues.reduce((s, d) => s + Number(d.AmountDue || 0), 0);
-  const rentReceived = dues.reduce((s, d) => s + Number(d.AmountPaid || 0), 0);
+  const rentReceived = payments.reduce((s, p) => s + Number(p.Amount || 0), 0);
   const writeOff = dues.reduce((s, d) => s + Number(d.Discount || 0), 0);
   const rentDue = dues.reduce((s, d) => s + Math.max(0, dueBalance(d)), 0);
   const totalExpense = expense.reduce((s, r) => s + Number(r.Amount || 0), 0);
@@ -1039,16 +1111,18 @@ function renderHome() {
   const recent = [
     ...payments.map(p => ({ date: p.Date, title: p.TenantName || "Payment", meta: `${p.Property} · ${p.PaymentMode}`, amount: Number(p.Amount || 0), type: "plus" })),
     ...expense.map(e => ({ date: e.Date, title: e.Category || "Expense", meta: `${e.Property} · Paid by ${e.PaidBy}`, amount: -Number(e.Amount || 0), type: "minus" })),
-    ...bookings.filter(b => Number(b.AmountPaid || 0) > 0).map(b => ({ date: b.CheckInDate, title: b.GuestName, meta: `${b.Property} · Room ${b.RoomNumber} · Hotel`, amount: Number(b.AmountPaid || 0), type: "plus" }))
+    ...bookings.filter(b => Number(b.AmountPaid || 0) > 0).map(b => ({ date: b.CheckInDate, title: b.GuestName, meta: `${b.Property} · ${b.RoomNumber ? "Room " + b.RoomNumber + " · " : ""}Hotel`, amount: Number(b.AmountPaid || 0), type: "plus" }))
   ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 8);
 
   const spark = monthsBack(6).map(mDate => {
     const key = monthKey(mDate);
-    const rent = payments.filter(p => monthKeyOfDate(p.Date) === key).reduce((s, p) => s + Number(p.Amount || 0), 0);
-    const hotel = bookings.filter(b => monthKeyOfDate(b.CheckInDate) === key).reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
-    return { label: mDate.toLocaleDateString("en-IN", { month: "short" }), value: rent + hotel };
+    const rent = allPayments.filter(p => monthKeyOfDate(p.Date) === key).reduce((s, p) => s + Number(p.Amount || 0), 0);
+    const hotel = allBookings.filter(b => monthKeyOfDate(b.CheckInDate) === key).reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
+    const exp = allExpense.filter(e => monthKeyOfDate(e.Date) === key).reduce((s, e) => s + Number(e.Amount || 0), 0);
+    const net = rent + hotel - exp;
+    return { key, label: mDate.toLocaleDateString("en-IN", { month: "short" }), value: net };
   });
-  const sparkMax = Math.max(1, ...spark.map(s => s.value));
+  const sparkMax = Math.max(1, ...spark.map(s => Math.abs(s.value)));
 
   const pendingProofs = (state.data.paymentProofs || []).filter(p => p.Status === "Pending");
   const proofBanner = pendingProofs.length ? `
@@ -1062,15 +1136,43 @@ function renderHome() {
       </div>
     </div>` : "";
 
-  return proofBanner + `
+  const periodBar = `
+    <div class="home-period-row">
+      ${monthNavHtml()}
+      <button class="period-pill ${isAll ? "active" : ""}" id="homeAllBtn">${isAll ? "All time ✓" : "All time"}</button>
+    </div>`;
+
+  const periodTag = isAll ? "Overall" : monthLabelLong(selM);
+
+  return proofBanner + periodBar + `
     <div class="hero">
-      <p class="hero-label">Profit &amp; loss${state.property !== "All" ? " · " + state.property : ""}</p>
+      <p class="hero-label">Profit &amp; loss${state.property !== "All" ? " · " + state.property : ""} · ${periodTag}</p>
       <p class="hero-value ${pnl < 0 ? "neg" : ""}">${pnl < 0 ? "-" : ""}${rupee(Math.abs(pnl))}</p>
       <p class="hero-sub">${rupee(rentReceived + hotelIncome)} received · ${rupee(totalExpense)} spent</p>
-      <div class="sparkline-row">
-        ${spark.map(s => `<div class="sparkline-bar" style="height:${Math.max(6, Math.round((s.value / sparkMax) * 100))}%"></div>`).join("")}
+      <div class="pnl-div-chart">
+        <div class="pnl-div-grid">
+          <div class="pnl-zero-line"></div>
+          ${spark.map(s => {
+            const isPos = s.value > 0;
+            const isNeg = s.value < 0;
+            const h = s.value === 0 ? 3 : Math.max(10, Math.round((Math.abs(s.value) / sparkMax) * 72));
+            const isCur = !isAll && s.key === selM;
+            return `<div class="pnl-div-col">
+              <div class="pnl-div-half top">
+                ${isPos ? `<span class="sparkline-amt pos">${shortRupee(s.value)}</span><div class="sparkline-bar pos${isCur ? " active-m" : ""}" style="height:${h}%"></div>` : (!isNeg ? `<span class="sparkline-amt zero">₹0</span><div class="sparkline-bar zero" style="height:3%"></div>` : "")}
+              </div>
+              <div class="pnl-div-half bot">
+                ${isNeg ? `<div class="sparkline-bar neg${isCur ? " active-m" : ""}" style="height:${h}%"></div><span class="sparkline-amt neg">${shortRupee(s.value)}</span>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="sparkline-labels">${spark.map(s => `<span class="${!isAll && s.key === selM ? "active-m" : ""}">${s.label}</span>`).join("")}</div>
+        <div class="pnl-div-legend">
+          <span><i class="pnl-div-dot neg"></i>Loss</span>
+          <span><i class="pnl-div-dot pos"></i>Profit</span>
+        </div>
       </div>
-      <div class="sparkline-labels">${spark.map(s => `<span>${s.label}</span>`).join("")}</div>
     </div>
 
     <div class="stat-grid-2">
@@ -1122,7 +1224,7 @@ function renderHome() {
             <div class="activity-meta">${x.overdue === 0 ? "due today" : x.overdue + " day" + (x.overdue === 1 ? "" : "s") + " overdue"}</div>
           </div>
         </div>`;
-      }).join("") : `<p class="empty-state">No outstanding dues right now.</p>`}
+      }).join("") : `<p class="empty-state">No outstanding dues for ${periodTag}.</p>`}
     </div>
 
     <p class="section-title">Recent activity</p>
@@ -1138,9 +1240,24 @@ function renderHome() {
           </div>
           <span class="activity-amt ${a.type}">${a.amount < 0 ? "-" : "+"}${rupee(Math.abs(a.amount))}</span>
         </div>
-      `).join("") : `<p class="empty-state">No activity yet.</p>`}
+      `).join("") : `<p class="empty-state">No activity for ${periodTag}.</p>`}
     </div>
   `;
+}
+
+function bindHome() {
+  document.querySelectorAll("[data-mnav]").forEach(b => b.addEventListener("click", () => {
+    state.homeAllTime = false;
+    state.month = shiftMonth(state.month, Number(b.dataset.mnav));
+    render();
+  }));
+  const allBtn = document.getElementById("homeAllBtn");
+  if (allBtn) {
+    allBtn.addEventListener("click", () => {
+      state.homeAllTime = !state.homeAllTime;
+      render();
+    });
+  }
 }
 
 /* ============================================================ TENANTS */
@@ -1168,33 +1285,32 @@ function renderTenants() {
       const rentBal = rentDues.reduce((s, d) => s + dueBalance(d), 0);
       const secBal = secDues.reduce((s, d) => s + dueBalance(d), 0);
       const totalBal = rentBal + secBal;
-      let dueLine = `<p class="list-card-due">All dues settled</p>`;
+      const ov = rentDues.length ? daysOverdue(rentDues[0].DueDate) : 0;
+
+      let balClass = "pos";
+      let balText = "Settled";
+      let noteClass = "ok";
+      let noteText = "All dues settled";
       if (totalBal > 0) {
-        const lines = [];
-        if (rentBal > 0) {
-          const nextRent = rentDues[0];
-          const ov = daysOverdue(nextRent.DueDate);
-          const rentTag = rentDues.length > 1 ? `${rentDues.length} months` : periodLabel(nextRent.Period);
-          lines.push(ov > 0
-            ? `<p class="list-card-due overdue">Rent due (${rentTag}): ${rupee(rentBal)} · ${ov} day${ov === 1 ? "" : "s"} overdue</p>`
-            : `<p class="list-card-due">Rent due (${rentTag}): ${rupee(rentBal)}</p>`);
-        }
-        if (secBal > 0) {
-          lines.push(`<p class="list-card-due">Security due: ${rupee(secBal)}</p>`);
-        }
-        if (rentBal > 0 && secBal > 0 || rentDues.length > 1) {
-          lines.push(`<p class="list-card-due" style="color:var(--ink);font-weight:800;">Total due: ${rupee(totalBal)}</p>`);
-        }
-        dueLine = lines.join("");
+        balText = rupee(totalBal);
+        balClass = ov > 0 ? "neg" : "warn";
+        const parts = [];
+        if (rentBal > 0) parts.push(`Rent ${rupee(rentBal)}`);
+        if (secBal > 0) parts.push(`Sec ${rupee(secBal)}`);
+        if (ov > 0) parts.push(`${ov}d overdue`);
+        else if (rentDues.length > 1) parts.push(`${rentDues.length} months`);
+        noteText = parts.join(" · ");
+        noteClass = ov > 0 ? "overdue" : "";
       }
+
       return `
-        <div class="list-card">
+        <div class="list-card tenant-card">
           <div class="list-card-top">
             <div class="list-card-id">
               ${avatarChip(t.Name)}
               <div>
                 <p class="list-card-title">${t.Name}</p>
-                <p class="list-card-sub">${t.Phone || "No phone on file"}</p>
+                <p class="list-card-sub">${t.Phone || "No phone"}</p>
               </div>
             </div>
             <div class="chip-row">
@@ -1202,11 +1318,20 @@ function renderTenants() {
               <span class="chip ${statusChipClass(t.Status)}">${t.Status}</span>
             </div>
           </div>
-          <p class="list-card-amt">${rupee(t.RentAmount)} <span style="font-weight:500;color:var(--ink-soft);font-size:12.5px;">/ month</span></p>
-          ${dueLine}
+          <div class="tenant-metrics">
+            <div>
+              <p class="tenant-metric-label">Monthly rent</p>
+              <p class="tenant-metric-val">${rupee(t.RentAmount)}</p>
+            </div>
+            <div class="tenant-metric-right">
+              <p class="tenant-metric-label">Total due</p>
+              <p class="tenant-metric-val ${balClass}">${balText}</p>
+            </div>
+          </div>
+          <p class="tenant-due-note ${noteClass}">${noteText}</p>
           <div class="list-card-actions">
             <button class="mini-btn primary" data-action="pay" data-id="${t.ID}" ${openDues.length ? "" : "disabled"}>Record payment</button>
-            ${openDues.length && t.Phone ? `<a href="${waLink(t.Phone, reminderMessage(t))}" target="_blank" class="mini-btn" style="text-decoration:none;">💬 Remind</a>` : ""}
+            <button class="mini-btn" data-action="remind" data-id="${t.ID}" ${openDues.length && t.Phone ? "" : "disabled"}>💬 Remind</button>
             <button class="mini-btn icon" data-action="manage" data-id="${t.ID}">⋯</button>
           </div>
         </div>
@@ -1221,6 +1346,12 @@ function bindTenantActions() {
   });
   document.querySelectorAll('[data-action="manage"]').forEach(btn => {
     btn.addEventListener("click", () => openTenantManageSheet(btn.dataset.id));
+  });
+  document.querySelectorAll('[data-action="remind"]').forEach(btn => {
+    btn.addEventListener("click", () => {
+      const t = state.data.tenants.find(x => x.ID === btn.dataset.id);
+      if (t && t.Phone) window.open(waLink(t.Phone, reminderMessage(t)), "_blank");
+    });
   });
 }
 
@@ -2045,7 +2176,7 @@ function render() {
     fab.onclick = onclick;
   };
 
-  if (state.tab === "home") { content.innerHTML = renderHome(); fab.style.display = "none"; }
+  if (state.tab === "home") { content.innerHTML = renderHome(); fab.style.display = "none"; bindHome(); }
   if (state.tab === "tenants") { content.innerHTML = renderTenants(); showFab(openAddTenantModal); bindTenantActions(); }
   if (state.tab === "rooms") { content.innerHTML = renderRooms(); showFab(openAddRoomModal); bindRoomActions(); }
   if (state.tab === "expense") { content.innerHTML = renderExpense(); showFab(openAddExpenseModal); }
