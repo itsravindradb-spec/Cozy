@@ -2157,7 +2157,9 @@ function monthReport(key, prop) {
   CONFIG.PROPERTIES.forEach(p => { foodShareIn[p] = 0; foodShareOut[p] = 0; });
 
   nonKitchenProps.forEach(pr => {
-    const amt = foodAlloc[pr] || 0;
+    // Only transfer the DIFFERENCE between pr's fair food share and food already booked directly to pr
+    // (prevents double-charging Cozy 3 when food rows are logged under Property = Cozy 3).
+    const amt = Math.max(0, (foodAlloc[pr] || 0) - (foodBooked[pr] || 0));
     if (amt <= 0) return;
     const prPartners = sharesFor(key, pr).list.filter(s => s.pct > 0);
     const shared = kitchenPartners
