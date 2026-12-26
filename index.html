@@ -1961,6 +1961,7 @@ function pairContraEntries(rows) {
       date: e.Date,
       dateKey: String(e.Date || "").slice(0, 10),
       who: String(e.PaidBy || "").trim(),
+      property: String(e.Property || "").trim(),
       amount: Number(e.Amount || 0),
       to: p.to,
       against: p.against,
@@ -1973,10 +1974,10 @@ function pairContraEntries(rows) {
   list.forEach(r => {
     if (r.used || !r.to) return;
     if (r.amount > 0) {
-      transfers.push({ date: r.date, from: r.who, to: r.to, amount: r.amount, against: r.against });
+      transfers.push({ date: r.date, from: r.who, to: r.to, amount: r.amount, against: r.against, property: r.property });
       r.used = true;
     } else if (r.amount < 0) {
-      transfers.push({ date: r.date, from: r.to, to: r.who, amount: Math.abs(r.amount), against: r.against });
+      transfers.push({ date: r.date, from: r.to, to: r.who, amount: Math.abs(r.amount), against: r.against, property: r.property });
       r.used = true;
     }
   });
@@ -1999,7 +2000,8 @@ function pairContraEntries(rows) {
         from: pos.who,
         to: neg.who,
         amount: pos.amount,
-        against: pos.against || neg.against || ""
+        against: pos.against || neg.against || "",
+        property: pos.property || neg.property || ""
       });
       pos.used = true;
       neg.used = true;
@@ -2013,7 +2015,8 @@ function pairContraEntries(rows) {
       from: r.amount > 0 ? r.who : (r.to || "—"),
       to: r.amount > 0 ? (r.to || "—") : r.who,
       amount: Math.abs(r.amount),
-      against: r.against || ""
+      against: r.against || "",
+      property: r.property || ""
     });
     r.used = true;
   });
@@ -2167,6 +2170,18 @@ function monthReport(key, prop) {
     // Credit income to Dev on kitchen (Cozy 2), expense to Dev on non-kitchen (Cozy 3)
     if (collectedByProp[kitchen]) collectedByProp[kitchen][through] = (collectedByProp[kitchen][through] || 0) + amt;
     if (paidByProp[pr]) paidByProp[pr][through] = (paidByProp[pr][through] || 0) + amt;
+  });
+
+  // Apply Contra Entries to partner cash held (does NOT affect P&L or propProfit).
+  const contraTransfers = pairContraEntries(exAllRaw);
+  contraTransfers.forEach(c => {
+    const pr = (c.property && paidByProp[c.property]) ? c.property : (all ? kitchen : prop);
+    if (c.from && c.from !== "—" && paidByProp[pr]) {
+      paidByProp[pr][c.from] = (paidByProp[pr][c.from] || 0) + c.amount;
+    }
+    if (c.to && c.to !== "—" && collectedByProp[pr]) {
+      collectedByProp[pr][c.to] = (collectedByProp[pr][c.to] || 0) + c.amount;
+    }
   });
 
   const mrFoodIn = all ? 0 : (foodShareIn[prop] || 0);
