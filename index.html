@@ -3365,18 +3365,6 @@ function openBookRoomModal(room) {
           ).join("")}
         </select>
       </div>
-      <p class="field-hint" id="contraHint" style="display:none;margin:-4px 0 10px">Contra Entry records a cash transfer between partners. It is <b>not</b> counted as a P&amp;L expense — it deducts from the payer and adds to the receiver in Cash in hand.</p>
-      <div id="contraFields" style="display:none;">
-        <div class="field"><label>Received by (To)</label>
-          <select name="ContraTo" id="contraToSelect">
-            <option value="">Select receiving partner...</option>
-            ${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field"><label>Against what</label>
-          <input name="ContraAgainst" id="contraAgainstInput" placeholder="e.g. Food sharing, Rent settlement, Loan repayment">
-        </div>
-      </div>
       <div class="field"><label>Notes (optional)</label><textarea name="Notes"></textarea></div>
       <p class="field-hint" id="bkNights"></p>
       <p class="field-error" id="bookingErr"></p>
@@ -3896,6 +3884,18 @@ function openAddExpenseModal() {
       <div class="field" id="paidByOtherField" style="display:none;">
         <label>Outside party name</label>
         <input name="PaidByOther" id="paidByOtherInput" placeholder="e.g. Suresh">
+      </div>
+      <p class="field-hint" id="contraHint" style="display:none;margin:-4px 0 10px">Contra Entry records a cash transfer between partners. It is <b>not</b> counted as a P&amp;L expense — it deducts from the payer and adds to the receiver in Cash in hand.</p>
+      <div id="contraFields" style="display:none;">
+        <div class="field"><label>Received by (To)</label>
+          <select name="ContraTo" id="contraToSelect">
+            <option value="">Select receiving partner...</option>
+            ${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field"><label>Against what</label>
+          <input name="ContraAgainst" id="contraAgainstInput" placeholder="e.g. Food sharing, Rent settlement, Loan repayment">
+        </div>
       </div>
       <div class="field"><label>Notes (optional)</label><textarea name="Notes"></textarea></div>
       <p class="field-error" id="expenseErr"></p>
