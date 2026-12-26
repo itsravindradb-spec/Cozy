@@ -779,6 +779,19 @@
     .tab-btn svg{ width:18px; height:18px; }
   }
   @media (prefers-reduced-motion:reduce){ *{ animation:none !important; transition:none !important; } }
+
+/* Trends line charts */
+.trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.trend-card { background: var(--surface); border-radius: 16px; padding: 12px 14px; box-shadow: 0 1px 4px rgba(15,23,42,.06); border: 1px solid var(--border); }
+.trend-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+.trend-card-title { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); margin: 0; }
+.trend-card-val { font-size: 17px; font-weight: 800; color: var(--ink); margin: 2px 0 0; }
+.trend-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.trend-badge.good { background: #dcfce7; color: #166534; }
+.trend-badge.bad { background: #fee2e2; color: #991b1b; }
+.trend-badge.flat { background: #f1f5f9; color: #64748b; }
+.trend-svg { width: 100%; height: 96px; display: block; overflow: visible; }
+
 </style>
 </head>
 <body>
@@ -839,7 +852,7 @@ const CONFIG = {
   EXPENSE_CATEGORIES: [
     "Ration", "Vegetables", "Gas", "Dal Masala", "Electricity", "Water",
     "Staff Salary", "Maintenance & Repair", "Wifi/Internet", "Cleaning Supplies",
-    "Rent", "Security deposit return", "Other"
+    "Rent", "Security deposit return", "Contra Entry", "Other"
   ],
   PARTNER_SHARE: { Dev: 50, Parvendra: 50 }, // fallback split until you set one in the Partners tab (the app then uses what you saved there)
   FOOD_CATEGORIES: ["Ration", "Vegetables", "Gas", "Dal Masala", "Staff Salary"], // these are pooled and split between properties by headcount
@@ -1230,22 +1243,69 @@ function renderHome() {
   const rentReceived = payments.reduce((s, p) => s + Number(p.Amount || 0), 0);
   const writeOff = dues.reduce((s, d) => s + Number(d.Discount || 0), 0);
   const rentDue = dues.reduce((s, d) => s + Math.max(0, dueBalance(d)), 0);
-  const totalExpense = expense.reduce((s, r) => s + Number(r.Amount || 0), 0);
+  const pnlExpenseRows = expense.filter(r => !isContra(r.Category));
+  const contraRows = expense.filter(r => isContra(r.Category));
+  const totalExpense = pnlExpenseRows.reduce((s, r) => s + Number(r.Amount || 0), 0);
   const hotelIncome = bookings.reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
   const activeGuests = bookings.filter(b => b.Status === "Active").length;
-  const pnl = rentReceived + hotelIncome - totalExpense;
+  const homeFoodAdj = (mk) => {
+    if (state.property === "All") return { foodIn: 0, foodOut: 0 };
+    const kitchen = CONFIG.KITCHEN_PROPERTY;
+    const hr = monthReport(mk, state.property);
+    return {
+      foodIn: state.property === kitchen ? ((hr.foodShareIn && hr.foodShareIn[kitchen]) || 0) : 0,
+      foodOut: state.property !== kitchen ? ((hr.foodShareOut && hr.foodShareOut[state.property]) || 0) : 0
+    };
+  };
 
   const ppl = getPeople();
   const modeSums = {}; allModes().forEach(m => modeSums[m] = 0);
   payments.forEach(p => { if (modeSums[p.PaymentMode] !== undefined) modeSums[p.PaymentMode] += Number(p.Amount || 0); });
   bookings.forEach(b => { if (modeSums[b.PaymentMode] !== undefined) modeSums[b.PaymentMode] += Number(b.AmountPaid || 0); });
   const expenseByPerson = {}; Object.keys(ppl).forEach(n => { expenseByPerson[n] = 0; });
-  expense.forEach(e => { if (expenseByPerson[e.PaidBy] !== undefined) expenseByPerson[e.PaidBy] += Number(e.Amount || 0); });
+  pnlExpenseRows.forEach(e => { if (expenseByPerson[e.PaidBy] !== undefined) expenseByPerson[e.PaidBy] += Number(e.Amount || 0); });
+  const contraInByPerson = {}, contraOutByPerson = {};
+  Object.keys(ppl).forEach(n => { contraInByPerson[n] = 0; contraOutByPerson[n] = 0; });
+  pairContraEntries(contraRows).forEach(c => {
+    if (c.from && contraOutByPerson[c.from] !== undefined) contraOutByPerson[c.from] += c.amount;
+    if (c.to && contraInByPerson[c.to] !== undefined) contraInByPerson[c.to] += c.amount;
+  });
+  // Inter-property food sharing transfer for Cash in hand (matches Partners tab rule)
+  const foodInByPerson = {}, foodOutByPerson = {};
+  Object.keys(ppl).forEach(n => { foodInByPerson[n] = 0; foodOutByPerson[n] = 0; });
+  const _foodKeys = isAll
+    ? Array.from(new Set([
+        ...state.data.expense.filter(e => isFood(e.Category)).map(e => monthKeyOfDate(e.Date)),
+        ...state.data.dues.map(d => dueMonthKey(d))
+      ].filter(Boolean)))
+    : [selM];
+  if (state.property !== "All") {
+    const kitchen = CONFIG.KITCHEN_PROPERTY;
+    const others = CONFIG.PROPERTIES.filter(p => p !== kitchen);
+    _foodKeys.forEach(mk => {
+      const hr = monthReport(mk, state.property);
+      if (state.property === kitchen) {
+        others.forEach(pr => {
+          const amt = (hr.foodShareOut && hr.foodShareOut[pr]) || 0;
+          const who = (hr.foodTransferPartner && hr.foodTransferPartner[pr]) || "Dev";
+          if (amt > 0 && foodInByPerson[who] !== undefined) foodInByPerson[who] += amt;
+        });
+      } else {
+        const amt = (hr.foodShareOut && hr.foodShareOut[state.property]) || 0;
+        const who = (hr.foodTransferPartner && hr.foodTransferPartner[state.property]) || "Dev";
+        if (amt > 0 && foodOutByPerson[who] !== undefined) foodOutByPerson[who] += amt;
+      }
+    });
+  }
+
   const cashByPerson = {};
   Object.keys(ppl).forEach(name => {
     const received = ppl[name].modes.reduce((s, m) => s + modeSums[m], 0);
-    cashByPerson[name] = received - expenseByPerson[name];
+    cashByPerson[name] = received + (foodInByPerson[name] || 0) + (contraInByPerson[name] || 0) - expenseByPerson[name] - (foodOutByPerson[name] || 0) - (contraOutByPerson[name] || 0);
   });
+  const totalFoodIn = Object.values(foodInByPerson).reduce((s, v) => s + Number(v || 0), 0);
+  const totalFoodOut = Object.values(foodOutByPerson).reduce((s, v) => s + Number(v || 0), 0);
+  const pnl = (rentReceived + hotelIncome + totalFoodIn) - (totalExpense + totalFoodOut);
 
   const dueTenants = dues
     .map(d => ({ d, bal: dueBalance(d), overdue: daysOverdue(d.DueDate) }))
@@ -1262,8 +1322,9 @@ function renderHome() {
     const key = monthKey(mDate);
     const rent = allPayments.filter(p => monthKeyOfDate(p.Date) === key).reduce((s, p) => s + Number(p.Amount || 0), 0);
     const hotel = allBookings.filter(b => monthKeyOfDate(b.CheckInDate) === key).reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
-    const exp = allExpense.filter(e => monthKeyOfDate(e.Date) === key).reduce((s, e) => s + Number(e.Amount || 0), 0);
-    const net = rent + hotel - exp;
+    const exp = allExpense.filter(e => monthKeyOfDate(e.Date) === key && !isContra(e.Category)).reduce((s, e) => s + Number(e.Amount || 0), 0);
+    const fAdj = homeFoodAdj(key);
+    const net = (rent + hotel + fAdj.foodIn) - (exp + fAdj.foodOut);
     return { key, label: mDate.toLocaleDateString("en-IN", { month: "short" }), value: net };
   });
   const sparkMax = Math.max(1, ...spark.map(s => Math.abs(s.value)));
@@ -1292,7 +1353,7 @@ function renderHome() {
     <div class="hero">
       <p class="hero-label">Profit &amp; loss${state.property !== "All" ? " · " + state.property : ""} · ${periodTag}</p>
       <p class="hero-value ${pnl < 0 ? "neg" : ""}">${pnl < 0 ? "-" : ""}${rupee(Math.abs(pnl))}</p>
-      <p class="hero-sub">${rupee(rentReceived + hotelIncome)} received · ${rupee(totalExpense)} spent</p>
+      <p class="hero-sub">${rupee(rentReceived + hotelIncome + totalFoodIn)} received · ${rupee(totalExpense + totalFoodOut)} spent</p>
       <div class="pnl-div-chart">
         <div class="pnl-div-grid">
           <div class="pnl-zero-line"></div>
@@ -1340,7 +1401,11 @@ function renderHome() {
           <span class="person-total">${rupee(cashByPerson[name])}</span>
         </div>
         ${ppl[name].modes.map(m => `<div class="mode-row"><span>${m}</span><span>${rupee(modeSums[m])}</span></div>`).join("")}
+        ${foodInByPerson[name] > 0.5 ? `<div class="mode-row"><span>Food sharing income</span><span style="color:var(--dev);font-weight:700">+${rupee(foodInByPerson[name])}</span></div>` : ""}
         <div class="mode-row"><span>Expenses paid</span><span>-${rupee(expenseByPerson[name])}</span></div>
+        ${foodOutByPerson[name] > 0.5 ? `<div class="mode-row"><span>Food sharing expense</span><span style="color:var(--par);font-weight:700">-${rupee(foodOutByPerson[name])}</span></div>` : ""}
+        ${contraInByPerson[name] > 0.5 ? `<div class="mode-row"><span>Contra received</span><span style="color:var(--dev);font-weight:700">+${rupee(contraInByPerson[name])}</span></div>` : ""}
+        ${contraOutByPerson[name] > 0.5 ? `<div class="mode-row"><span>Contra paid</span><span style="color:var(--par);font-weight:700">-${rupee(contraOutByPerson[name])}</span></div>` : ""}
       </div>
     `).join("")}
 
@@ -1406,7 +1471,8 @@ function bindHome() {
 
 /* ============================================================ TENANTS */
 function tenantOpenDues(tenantId) {
-  return state.data.dues.filter(d => d.TenantID === tenantId && d.Status !== "Paid")
+  // Always compute by actual balance (AmountDue - AmountPaid - Discount) so manual sheet edits reflect immediately
+  return state.data.dues.filter(d => d.TenantID === tenantId && dueBalance(d) > 0.5)
     .sort((a, b) => new Date(a.DueDate) - new Date(b.DueDate));
 }
 
@@ -1624,8 +1690,18 @@ function openTenantLedgerModal(tenantId) {
 }
 
 function renderTenants() {
-  const tenants = filtered(state.data.tenants);
-  if (!tenants.length) return renderLedgerSearchBox() + `<div class="empty-state">No tenants for this property yet. Tap + to add one.</div>`;
+  const allFiltered = filtered(state.data.tenants);
+  // Hide Vacated tenants from main list (still searchable in the Tenant Ledger search box above)
+  const tenants = allFiltered.filter(t => t.Status !== "Vacated");
+  const vacCount = allFiltered.length - tenants.length;
+  const _paxOf = t => Math.max(1, Number(t.Pax || 1));
+
+  // Build room-by-room groups including genuinely available beds (excluding Single-occupied rooms)
+  const roomMeta = {};
+  filtered(state.data.rooms).forEach(r => {
+    const key = state.property === "All" ? `${r.Property} · Room ${r.RoomNumber}` : `Room ${r.RoomNumber}`;
+    roomMeta[key] = r;
+  });
 
   const groups = {};
   tenants.forEach(t => {
@@ -1633,8 +1709,45 @@ function renderTenants() {
     (groups[key] = groups[key] || []).push(t);
   });
 
-  return renderLedgerSearchBox() + `<div class="cards-grid">` + Object.keys(groups).sort().map(key => `
-    <div class="room-group-bar"><span class="room-group-badge">🚪 ${key}</span></div>
+  const vacHint = vacCount > 0
+    ? `<p class="field-hint" style="margin:6px 2px 10px;">${vacCount} vacated tenant${vacCount === 1 ? "" : "s"} hidden from this list — use the <b>Tenant ledger</b> search above to view old tenants &amp; statements.</p>`
+    : "";
+
+  if (!tenants.length && !Object.keys(roomMeta).length) {
+    return renderLedgerSearchBox() + vacHint + `<div class="empty-state">No active tenants for this property yet. Tap + to add one.</div>`;
+  }
+
+  // Ensure rooms with vacant beds also show up as available
+  Object.keys(roomMeta).forEach(key => {
+    const r = roomMeta[key];
+    const inR = groups[key] || [];
+    const isSingle = inR.length > 0 && (
+      String(r.SharingType || "").toLowerCase() === "single" ||
+      inR.some(t => String(t.SharingType || "").toLowerCase() === "single")
+    );
+    const occ = inR.reduce((s, t) => s + _paxOf(t), 0);
+    const bk = inR.length ? 0 : (activeBookingForRoom(r.ID) ? 1 : 0);
+    const openBeds = isSingle ? 0 : Math.max(0, Number(r.Beds || 0) - occ - bk);
+    if (openBeds > 0 && !groups[key]) groups[key] = [];
+  });
+
+  const sortedKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+  return renderLedgerSearchBox() + vacHint + `<div class="cards-grid">` + sortedKeys.map(key => {
+    const r = roomMeta[key];
+    const inR = groups[key] || [];
+    const isSingle = r && inR.length > 0 && (
+      String(r.SharingType || "").toLowerCase() === "single" ||
+      inR.some(t => String(t.SharingType || "").toLowerCase() === "single")
+    );
+    const occ = inR.reduce((s, t) => s + _paxOf(t), 0);
+    const bk = (r && !inR.length && activeBookingForRoom(r.ID)) ? 1 : 0;
+    const openBeds = (r && !isSingle) ? Math.max(0, Number(r.Beds || 0) - occ - bk) : 0;
+    const availBadge = openBeds > 0
+      ? `<span class="chip active" style="margin-left:auto;background:#dcfce7;color:#166534;">🛏 ${openBeds} bed${openBeds === 1 ? "" : "s"} available</span>`
+      : "";
+    return `
+    <div class="room-group-bar" style="display:flex;align-items:center;gap:8px;"><span class="room-group-badge">🚪 ${key}</span>${availBadge}</div>
     ${groups[key].map(t => {
       const openDues = tenantOpenDues(t.ID).filter(d => dueBalance(d) > 0);
       const rentDues = openDues.filter(d => d.Period !== "Security Deposit" && d.Period !== "Security");
@@ -1694,7 +1807,8 @@ function renderTenants() {
         </div>
       `;
     }).join("")}
-  `).join("") + `</div>`;
+  `;
+  }).join("") + `</div>`;
 }
 
 function bindTenantActions() {
@@ -1724,8 +1838,13 @@ function renderRooms() {
   const occupied = tenants.filter(t => t.Status === "Active").reduce((s, t) => s + paxOf(t), 0);
   const notice = tenants.filter(t => t.Status === "Notice").reduce((s, t) => s + paxOf(t), 0);
   const hotel = bookings.length;
+  const isSingleRoomOccupied = (r, inR) => inR.length > 0 && (
+    String(r.SharingType || "").toLowerCase() === "single" ||
+    inR.some(t => String(t.SharingType || "").toLowerCase() === "single")
+  );
   const vacant = rooms.reduce((s, r) => {
     const inR = state.data.tenants.filter(t => t.RoomID === r.ID && t.Status !== "Vacated");
+    if (isSingleRoomOccupied(r, inR)) return s;
     const rOcc = inR.reduce((a, t) => a + paxOf(t), 0);
     const rBk = inR.length ? 0 : (activeBookingForRoom(r.ID) ? 1 : 0);
     return s + Math.max(0, Number(r.Beds || 0) - rOcc - rBk);
@@ -1776,7 +1895,7 @@ function renderRooms() {
         <div class="room-card-top">
           <span class="room-name">${r.Property} · Room ${r.RoomNumber}${r.SharingType ? " · " + r.SharingType : ""}</span>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span class="room-occ">${occCount || (booking ? 1 : 0)}/${r.Beds} beds</span>
+            <span class="room-occ">${isSingleRoomOccupied(r, inRoom) ? `Full · Single` : `${occCount || (booking ? 1 : 0)}/${r.Beds} beds`}</span>
             <button class="mini-btn" data-action="edit-room" data-id="${r.ID}" style="padding:3px 9px;font-size:11.5px;">Edit</button>
           </div>
         </div>
@@ -1818,30 +1937,128 @@ function monthLabelLong(key) { return keyToDate(key).toLocaleDateString("en-IN",
 function monthLabelShort(key) { return keyToDate(key).toLocaleDateString("en-IN", { month: "short", year: "2-digit" }); }
 function dOnly(v) { if (!v) return null; const d = new Date(v); if (isNaN(d)) return null; d.setHours(0, 0, 0, 0); return d; }
 function isFood(cat) { return CONFIG.FOOD_CATEGORIES.indexOf(cat) !== -1; }
+function isContra(cat) { return String(cat || "").trim().toLowerCase() === "contra entry"; }
+function parseContraNotes(notes) {
+  const s = String(notes || "").trim();
+  const toM = s.match(/To:\s*([^·|,\n]+)/i);
+  const agM = s.match(/Against:\s*([^·|\n]+)/i);
+  return { to: toM ? toM[1].trim() : "", against: agM ? agM[1].trim() : "" };
+}
+function fmtContraDate(d) {
+  const dt = new Date(d);
+  if (isNaN(dt)) return String(d || "");
+  const day = dt.getDate();
+  const mon = dt.toLocaleDateString("en-IN", { month: "short" });
+  const yr = String(dt.getFullYear()).slice(-2);
+  return `${day}-${mon}-${yr}`;
+}
+// Pairs both single-row ("To: X" in Notes) and double-entry (+/-) Contra Entry rows into clean From -> To transfers.
+function pairContraEntries(rows) {
+  const list = rows.filter(e => isContra(e.Category)).map((e, idx) => {
+    const p = parseContraNotes(e.Notes);
+    return {
+      idx,
+      date: e.Date,
+      dateKey: String(e.Date || "").slice(0, 10),
+      who: String(e.PaidBy || "").trim(),
+      amount: Number(e.Amount || 0),
+      to: p.to,
+      against: p.against,
+      notes: String(e.Notes || "").trim(),
+      used: false
+    };
+  });
+  const transfers = [];
+  // Pass 1: explicit "To:" rows (created via Expense modal)
+  list.forEach(r => {
+    if (r.used || !r.to) return;
+    if (r.amount > 0) {
+      transfers.push({ date: r.date, from: r.who, to: r.to, amount: r.amount, against: r.against });
+      r.used = true;
+    } else if (r.amount < 0) {
+      transfers.push({ date: r.date, from: r.to, to: r.who, amount: Math.abs(r.amount), against: r.against });
+      r.used = true;
+    }
+  });
+  // Pass 2: pair matching +amount / -amount rows on same date (double-entry format in sheet)
+  list.forEach(pos => {
+    if (pos.used || pos.amount <= 0) return;
+    const neg = list.find(n =>
+      !n.used && n.amount < 0 &&
+      Math.abs(n.amount + pos.amount) < 0.5 &&
+      n.who !== pos.who &&
+      n.dateKey === pos.dateKey
+    ) || list.find(n =>
+      !n.used && n.amount < 0 &&
+      Math.abs(n.amount + pos.amount) < 0.5 &&
+      n.who !== pos.who
+    );
+    if (neg) {
+      transfers.push({
+        date: pos.date,
+        from: pos.who,
+        to: neg.who,
+        amount: pos.amount,
+        against: pos.against || neg.against || ""
+      });
+      pos.used = true;
+      neg.used = true;
+    }
+  });
+  // Pass 3: any unmatched rows fall back gracefully
+  list.forEach(r => {
+    if (r.used || Math.abs(r.amount) < 0.5) return;
+    transfers.push({
+      date: r.date,
+      from: r.amount > 0 ? r.who : (r.to || "—"),
+      to: r.amount > 0 ? (r.to || "—") : r.who,
+      amount: Math.abs(r.amount),
+      against: r.against || ""
+    });
+    r.used = true;
+  });
+  return transfers.sort((a, b) => new Date(a.date) - new Date(b.date));
+}
 function sumOf(list, field) { return list.reduce((s, x) => s + Number(x[field] || 0), 0); }
 
-// Average tenants present per day in the month, per property (used to split the shared kitchen cost)
+// Unique tenant headcount (counting Pax for couples/shared rows) with rent dues in the month, per property
 function headcounts(key) {
   const start = keyToDate(key);
   const y = start.getFullYear(), m = start.getMonth();
   const days = new Date(y, m + 1, 0).getDate();
-  const personDays = {};
-  CONFIG.PROPERTIES.forEach(p => { personDays[p] = 0; });
-  state.data.tenants.forEach(t => {
-    if (personDays[t.Property] === undefined) return;
-    const ci = dOnly(t.CheckInDate);
-    if (!ci) return;
-    let out = dOnly(t.MoveOutDate);
-    if (!out && t.Status === "Vacated") out = dOnly(t.DepositReturnDate);
-    if (!out && t.Status === "Vacated") return;
-    for (let d = 1; d <= days; d++) {
-      const day = new Date(y, m, d);
-      if (ci <= day && (!out || out >= day)) personDays[t.Property] += Math.max(1, Number(t.Pax || 1));
-    }
+  const paxById = {};
+  const paxByKey = {};
+  (state.data.tenants || []).forEach(t => {
+    const px = Math.max(1, Number(t.Pax) || 1);
+    if (t.ID) paxById[String(t.ID)] = px;
+    const nk = String(t.Property || "") + "|" + String(t.Name || "").trim().toLowerCase();
+    if (nk) paxByKey[nk] = px;
   });
-  const avg = {};
+  const uniqueByProp = {};
+  CONFIG.PROPERTIES.forEach(p => { uniqueByProp[p] = new Map(); });
+  state.data.dues.forEach(d => {
+    if (!uniqueByProp[d.Property]) return;
+    const per = String(d.Period || "");
+    const pLow = per.toLowerCase();
+    if (pLow.includes("security") || pLow.includes("deposit") || pLow.includes("electric")) return;
+    const perKey = /^\d{4}-\d{2}/.test(per) ? per.slice(0, 7) : monthKeyOfDate(d.DueDate);
+    if (perKey !== key) return;
+    const tid = d.TenantID ? String(d.TenantID) : String(d.TenantName || "").trim().toLowerCase();
+    if (!tid) return;
+    const nk = String(d.Property || "") + "|" + String(d.TenantName || "").trim().toLowerCase();
+    const px = (d.TenantID && paxById[String(d.TenantID)]) || paxByKey[nk] || 1;
+    const prev = uniqueByProp[d.Property].get(tid) || 0;
+    if (px > prev) uniqueByProp[d.Property].set(tid, px);
+  });
+  const avg = {}, personDays = {};
   let total = 0;
-  CONFIG.PROPERTIES.forEach(p => { avg[p] = personDays[p] / days; total += personDays[p]; });
+  CONFIG.PROPERTIES.forEach(p => {
+    let cnt = 0;
+    uniqueByProp[p].forEach(px => { cnt += px; });
+    avg[p] = cnt;
+    personDays[p] = cnt * days;
+    total += personDays[p];
+  });
   return { days, personDays, avg, totalPersonDays: total };
 }
 
@@ -1851,7 +2068,8 @@ function monthReport(key, prop) {
   const inMonth = d => monthKeyOfDate(d) === key;
   const payAll = state.data.payments.filter(p => inMonth(p.Date));
   const bkAll = state.data.bookings.filter(b => inMonth(b.CheckInDate));
-  const exAll = state.data.expense.filter(e => inMonth(e.Date));
+  const exAllRaw = state.data.expense.filter(e => inMonth(e.Date));
+  const exAll = exAllRaw.filter(e => !isContra(e.Category));
   const pay = payAll.filter(p => all || p.Property === prop);
   const bk = bkAll.filter(b => all || b.Property === prop);
 
@@ -1914,31 +2132,61 @@ function monthReport(key, prop) {
     if (collectedByProp[b.Property]) collectedByProp[b.Property][w] = (collectedByProp[b.Property][w] || 0) + amt;
   });
 
-  const foodPaidBy = {};
+  // Keep EVERY actual expense booked to its own property & payer (e.g. Parvendra paying for Cozy 2 stays a loan on Cozy 2).
   exAll.forEach(e => {
     const who = String(e.PaidBy || "").trim();
     if (!who) return;
     const amt = Number(e.Amount || 0);
     paidBy[who] = (paidBy[who] || 0) + amt;
-    if (isFood(e.Category)) {
-      foodPaidBy[who] = (foodPaidBy[who] || 0) + amt;
-    } else if (paidByProp[e.Property]) {
+    if (paidByProp[e.Property]) {
       paidByProp[e.Property][who] = (paidByProp[e.Property][who] || 0) + amt;
     }
   });
-  if (foodTotal > 0) {
-    CONFIG.PROPERTIES.forEach(pr => {
-      const ratio = foodAlloc[pr] / foodTotal;
-      Object.entries(foodPaidBy).forEach(([who, amt]) => {
-        paidByProp[pr][who] = (paidByProp[pr][who] || 0) + amt * ratio;
-      });
-    });
+
+  // Inter-property food sharing transfer through the shared partner (Dev):
+  // Non-kitchen property (Cozy 3) pays its food share -> Expense for Dev in Cozy 3, Income for Dev in Cozy 2.
+  const kitchen = CONFIG.KITCHEN_PROPERTY;
+  const nonKitchenProps = CONFIG.PROPERTIES.filter(p => p !== kitchen);
+  const kitchenPartners = sharesFor(key, kitchen).list.filter(s => s.pct > 0);
+  const foodShareIn = {};
+  const foodShareOut = {};
+  const foodTransferPartner = {};
+  CONFIG.PROPERTIES.forEach(p => { foodShareIn[p] = 0; foodShareOut[p] = 0; });
+
+  nonKitchenProps.forEach(pr => {
+    const amt = foodAlloc[pr] || 0;
+    if (amt <= 0) return;
+    const prPartners = sharesFor(key, pr).list.filter(s => s.pct > 0);
+    const shared = kitchenPartners
+      .filter(ks => prPartners.some(ps => ps.partner === ks.partner))
+      .sort((a, b) => b.pct - a.pct);
+    const through = (shared[0] && shared[0].partner) || (kitchenPartners[0] && kitchenPartners[0].partner) || "Dev";
+    foodTransferPartner[pr] = through;
+    foodShareOut[pr] = amt;
+    foodShareIn[kitchen] = (foodShareIn[kitchen] || 0) + amt;
+    // Credit income to Dev on kitchen (Cozy 2), expense to Dev on non-kitchen (Cozy 3)
+    if (collectedByProp[kitchen]) collectedByProp[kitchen][through] = (collectedByProp[kitchen][through] || 0) + amt;
+    if (paidByProp[pr]) paidByProp[pr][through] = (paidByProp[pr][through] || 0) + amt;
+  });
+
+  const mrFoodIn = all ? 0 : (foodShareIn[prop] || 0);
+  const mrFoodOut = all ? 0 : (foodShareOut[prop] || 0);
+  const mrIncome = all ? income : (rentIncome + hotelIncome + mrFoodIn);
+  const mrExpense = all ? expense : (nonFood[prop] + foodBooked[prop] + mrFoodOut);
+  const mrProfit = mrIncome - mrExpense;
+  if (!all) {
+    // Align category breakdown with booked expenses + inter-property food sharing out
+    Object.keys(cats).forEach(k => delete cats[k]);
+    exAll.filter(e => e.Property === prop).forEach(e => addCat(e.Category || "Other", e.Amount));
+    if (mrFoodOut > 0) addCat("Food sharing (to " + kitchen + ")", mrFoodOut);
   }
 
   return {
-    key, income, rentIncome, hotelIncome, expense, profit: income - expense,
-    margin: income > 0 ? ((income - expense) / income) * 100 : 0,
+    key, income: mrIncome, rentIncome, hotelIncome, foodShareIncome: mrFoodIn, foodShareExpense: mrFoodOut,
+    expense: mrExpense, profit: mrProfit,
+    margin: mrIncome > 0 ? (mrProfit / mrIncome) * 100 : 0,
     cats, foodTotal, foodAlloc, foodBooked, nonFood, incomeBy, hc,
+    foodShareIn, foodShareOut, foodTransferPartner,
     foodPerHeadDay: hc.totalPersonDays ? foodTotal / hc.totalPersonDays : 0,
     beds, occ, billed, collected, collection, collectedBy, paidBy, collectedByProp, paidByProp
   };
@@ -1985,7 +2233,11 @@ function renderTrends() {
     </div>`;
 
   // What moved profit: income changes count as-is, cost changes count against profit
-  const drivers = [["Rent collected", cur.rentIncome - prev.rentIncome], ["Hotel income", cur.hotelIncome - prev.hotelIncome]];
+  const drivers = [
+    ["Rent collected", cur.rentIncome - prev.rentIncome],
+    ["Hotel income", cur.hotelIncome - prev.hotelIncome],
+    ["Food sharing income", (cur.foodShareIncome || 0) - (prev.foodShareIncome || 0)]
+  ];
   new Set([...Object.keys(cur.cats), ...Object.keys(prev.cats)]).forEach(c => drivers.push([c, -((cur.cats[c] || 0) - (prev.cats[c] || 0))]));
   const top = drivers.filter(d => Math.round(d[1]) !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 6);
   const maxD = Math.max(1, ...top.map(d => Math.abs(d[1])));
@@ -2049,10 +2301,21 @@ function renderTrends() {
   if (late.size) tips.push(["bad", `${late.size} tenant${late.size === 1 ? " is" : "s are"} over 60 days late (${rupee(buckets[2].amt)}). Chase these first.`]);
   if (cur.collection !== null && cur.collection < 90 && cur.billed - cur.collected > 0) tips.push(["warn", `Only ${Math.round(cur.collection)}% of this month's rent is collected. ${rupee(cur.billed - cur.collected)} is still pending.`]);
   const live = filtered(state.data.tenants).filter(t => t.Status === "Active" || t.Status === "Notice");
-  const bedsNow = sumOf(filtered(state.data.rooms), "Beds");
-  const hotelNow = filtered(state.data.bookings).filter(b => b.Status === "Active").length;
-  const vacant = Math.max(0, bedsNow - live.length - hotelNow);
-  const avgRent = live.length ? sumOf(live, "RentAmount") / live.length : 0;
+  const _paxOf = t => Math.max(1, Number(t.Pax || 1));
+  const roomsNow = filtered(state.data.rooms);
+  const vacant = roomsNow.reduce((s, r) => {
+    const inR = live.filter(t => t.RoomID === r.ID);
+    const isSingle = inR.length > 0 && (
+      String(r.SharingType || "").toLowerCase() === "single" ||
+      inR.some(t => String(t.SharingType || "").toLowerCase() === "single")
+    );
+    if (isSingle) return s;
+    const rOcc = inR.reduce((a, t) => a + _paxOf(t), 0);
+    const rBk = inR.length ? 0 : (activeBookingForRoom(r.ID) ? 1 : 0);
+    return s + Math.max(0, Number(r.Beds || 0) - rOcc - rBk);
+  }, 0);
+  const totalOccHeads = live.reduce((s, t) => s + _paxOf(t), 0);
+  const avgRent = totalOccHeads ? sumOf(live, "RentAmount") / totalOccHeads : 0;
   if (vacant > 0 && avgRent > 0) tips.push(["info", `${vacant} bed${vacant === 1 ? " is" : "s are"} vacant, about ${rupee(vacant * avgRent)} a month in rent not earned.`]);
   if (prev.foodPerHeadDay > 0 && cur.foodPerHeadDay > prev.foodPerHeadDay * 1.08) tips.push(["warn", `Food cost per head is up to ${rupee(cur.foodPerHeadDay)} a day from ${rupee(prev.foodPerHeadDay)}.`]);
   const insights = `
@@ -2061,7 +2324,83 @@ function renderTrends() {
       ${tips.length ? tips.map(t => `<div class="insight"><span class="ins-dot ${t[0]}">${t[0] === "info" ? "i" : "!"}</span><span>${t[1]}</span></div>`).join("") : `<p class="empty-state">Nothing stands out this month.</p>`}
     </div>`;
 
-  return monthNavHtml() + kpis + insights + why + aging + props + sixTbl;
+  // Line charts for each income stream and each expense category over the last 6 months
+  const lineLabels = six.map(r => r.key.slice(5) === "01"
+    ? keyToDate(r.key).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })
+    : keyToDate(r.key).toLocaleDateString("en-IN", { month: "short" }));
+
+  const buildLineCard = (title, vals, isExpense) => {
+    const n = vals.length;
+    const latest = vals[n - 1] || 0;
+    const prevVal = vals[n - 2] || 0;
+    const diff = latest - prevVal;
+    const isUp = diff > 0.5;
+    const isDown = diff < -0.5;
+    const good = isExpense ? isDown : isUp;
+    const badgeCls = (!isUp && !isDown) ? "flat" : (good ? "good" : "bad");
+    const badgeTxt = (!isUp && !isDown) ? "flat" : `${isUp ? "▲" : "▼"} ${shortRupee(Math.abs(diff))}`;
+    const stroke = (!isUp && !isDown) ? "#64748b" : (good ? "#10b981" : "#ef4444");
+    const fill = (!isUp && !isDown) ? "rgba(100,116,139,0.12)" : (good ? "rgba(16,185,129,0.14)" : "rgba(239,68,68,0.14)");
+
+    const W = 280, H = 96, padL = 18, padR = 18, padT = 20, padB = 22;
+    const maxV = Math.max(1, ...vals);
+    const minV = 0;
+    const xStep = n > 1 ? (W - padL - padR) / (n - 1) : 0;
+    const pts = vals.map((v, i) => {
+      const x = padL + i * xStep;
+      const y = padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV));
+      return { x: +x.toFixed(1), y: +y.toFixed(1), v, lbl: lineLabels[i] };
+    });
+    const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
+    const areaPath = `${linePath} L${pts[pts.length - 1].x},${H - padB} L${pts[0].x},${H - padB} Z`;
+
+    return `
+      <div class="trend-card">
+        <div class="trend-card-head">
+          <div>
+            <p class="trend-card-title">${escHtml(title)}</p>
+            <p class="trend-card-val">${rupeeS(latest)}</p>
+          </div>
+          <span class="trend-badge ${badgeCls}">${badgeTxt}</span>
+        </div>
+        <svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#e2e8f0" stroke-width="1"/>
+          <path d="${areaPath}" fill="${fill}"/>
+          <path d="${linePath}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          ${pts.map((p, i) => `
+            <circle cx="${p.x}" cy="${p.y}" r="${i === n - 1 ? 4 : 3}" fill="${stroke}" stroke="#fff" stroke-width="1.5"/>
+            <text x="${p.x}" y="${Math.max(10, p.y - 7)}" text-anchor="middle" font-size="9.5" font-weight="${i === n - 1 ? 800 : 600}" fill="${i === n - 1 ? stroke : "#475569"}">${p.v > 0 ? shortRupee(p.v) : "0"}</text>
+            <text x="${p.x}" y="${H - 6}" text-anchor="middle" font-size="9.5" font-weight="${i === n - 1 ? 700 : 500}" fill="${i === n - 1 ? "#0f172a" : "#64748b"}">${p.lbl}</text>
+          `).join("")}
+        </svg>
+      </div>`;
+  };
+
+  const incomeSeries = [
+    ["Total income", six.map(r => r.income || 0)],
+    ["Rent collected", six.map(r => r.rentIncome || 0)],
+    ["Hotel income", six.map(r => r.hotelIncome || 0)]
+  ];
+  if (six.some(r => (r.foodShareIncome || 0) > 0)) {
+    incomeSeries.push(["Food sharing income", six.map(r => r.foodShareIncome || 0)]);
+  }
+  const incomeCharts = `
+    <p class="section-title">Income trends (6 months)${prop !== "All" ? " · " + prop : ""}</p>
+    <div class="trend-grid">
+      ${incomeSeries.map(([lbl, vals]) => buildLineCard(lbl, vals, false)).join("")}
+    </div>`;
+
+  const allExpCats = Array.from(new Set(six.reduce((acc, r) => acc.concat(Object.keys(r.cats || {})), [])))
+    .filter(c => six.some(r => (r.cats[c] || 0) > 0))
+    .sort((a, b) => ((cur.cats[b] || 0) - (cur.cats[a] || 0)) || a.localeCompare(b));
+  const expCharts = `
+    <p class="section-title">Expense trends by category (6 months)${prop !== "All" ? " · " + prop : ""}</p>
+    <div class="trend-grid">
+      ${buildLineCard("Total expenses", six.map(r => r.expense || 0), true)}
+      ${allExpCats.map(c => buildLineCard(c, six.map(r => (r.cats && r.cats[c]) || 0), true)).join("")}
+    </div>`;
+
+  return monthNavHtml() + kpis + insights + why + aging + incomeCharts + expCharts + props + sixTbl;
 }
 
 /* ============================================================ PARTNERS */
@@ -2110,7 +2449,9 @@ function settlementCalc(key, r, props) {
     Object.keys(pCollected).forEach(n => { if (pCollected[n] > 0) names.add(n); });
     Object.keys(pPaid).forEach(n => { if (pPaid[n] > 0) names.add(n); });
 
-    propProfit[p] = r.incomeBy[p] - r.nonFood[p] - r.foodAlloc[p];
+    const _fIn = (r.foodShareIn && r.foodShareIn[p]) || 0;
+    const _fOut = (r.foodShareOut && r.foodShareOut[p]) || 0;
+    propProfit[p] = (r.incomeBy[p] + _fIn) - (r.nonFood[p] + r.foodBooked[p] + _fOut);
     activePartners.forEach(s => {
       ent[s.partner] = (ent[s.partner] || 0) + (propProfit[p] * s.pct / 100);
     });
@@ -2211,19 +2552,109 @@ function buildPartnerMonthlyStatement() {
   bookings.forEach(b => { const w = personForMode(b.PaymentMode); if (w) pNames.add(w); });
   expenses.forEach(e => { if (e.PaidBy) pNames.add(e.PaidBy); });
 
+  const stmtFoodIn = {}, stmtFoodOut = {};
+  if (state.property !== "All") {
+    const stmtR = monthReport(m, state.property);
+    const kitchen = CONFIG.KITCHEN_PROPERTY;
+    const others = CONFIG.PROPERTIES.filter(p => p !== kitchen);
+    if (state.property === kitchen) {
+      others.forEach(pr => {
+        const amt = (stmtR.foodShareOut && stmtR.foodShareOut[pr]) || 0;
+        const who = (stmtR.foodTransferPartner && stmtR.foodTransferPartner[pr]) || "Dev";
+        if (amt > 0) { pNames.add(who); stmtFoodIn[who] = (stmtFoodIn[who] || 0) + amt; }
+      });
+    } else {
+      const amt = (stmtR.foodShareOut && stmtR.foodShareOut[state.property]) || 0;
+      const who = (stmtR.foodTransferPartner && stmtR.foodTransferPartner[state.property]) || "Dev";
+      if (amt > 0) { pNames.add(who); stmtFoodOut[who] = (stmtFoodOut[who] || 0) + amt; }
+    }
+  }
+
+  // Parse & pair Contra Entries for this month & property filter
+  const contraEntries = pairContraEntries(expenses);
+  contraEntries.forEach(c => {
+    if (c.from && c.from !== "—") pNames.add(c.from);
+    if (c.to && c.to !== "—") pNames.add(c.to);
+  });
+
+  const expHead = cat => {
+    const c = String(cat || "").trim().toLowerCase();
+    if (isFood(cat)) return "food";
+    if (c.includes("electric")) return "electricity";
+    if (c.includes("salary") || c.includes("housekeeping")) return "salary";
+    if (c.includes("maint") || c.includes("repair")) return "maintenance";
+    if (c === "rent" || c.includes("building rent") || c.includes("owner rent") || c.includes("pg rent")) return "rentPaid";
+    return "others";
+  };
+
   const sumRows = [...pNames].map(name => {
-    const rentCol = payments.filter(p => personForMode(p.PaymentMode) === name).reduce((s, p) => s + Number(p.Amount || 0), 0);
+    let rentCol = 0, secCol = 0;
+    payments.filter(p => personForMode(p.PaymentMode) === name).forEach(p => {
+      const dObj = state.data.dues.find(d => d.ID === p.DueID);
+      const isSec = dObj && (String(dObj.Period || "").toLowerCase().includes("security") || String(dObj.Period || "").toLowerCase().includes("deposit"));
+      if (isSec) secCol += Number(p.Amount || 0);
+      else rentCol += Number(p.Amount || 0);
+    });
     const hotCol = bookings.filter(b => personForMode(b.PaymentMode) === name).reduce((s, b) => s + Number(b.AmountPaid || 0), 0);
-    const expPaid = expenses.filter(e => e.PaidBy === name).reduce((s, e) => s + Number(e.Amount || 0), 0);
-    const collected = rentCol + hotCol;
-    return { name, rentCol, hotCol, collected, expPaid, inHand: collected - expPaid };
-  }).filter(r => r.collected !== 0 || r.expPaid !== 0 || (ppl[r.name] && ppl[r.name].active));
+    const fIn = stmtFoodIn[name] || 0;
+    const fOut = stmtFoodOut[name] || 0;
+    const contraIn = contraEntries.filter(c => c.to === name).reduce((s, c) => s + c.amount, 0);
+    const contraOut = contraEntries.filter(c => c.from === name).reduce((s, c) => s + c.amount, 0);
+    const contraNet = contraIn - contraOut;
 
-  const sumCol = sumRows.reduce((s, r) => s + r.collected, 0);
-  const sumExp = sumRows.reduce((s, r) => s + r.expPaid, 0);
-  const sumHand = sumCol - sumExp;
+    const h = { rentPaid: 0, electricity: 0, salary: 0, maintenance: 0, food: fOut, others: 0 };
+    expenses.filter(e => !isContra(e.Category) && e.PaidBy === name).forEach(e => {
+      const k = expHead(e.Category);
+      h[k] += Number(e.Amount || 0);
+    });
 
-  return `
+    const totalAdd = rentCol + hotCol + secCol + fIn + contraIn;
+    const totalLess = h.rentPaid + h.electricity + h.salary + h.maintenance + h.food + h.others + contraOut;
+    return {
+      name, rentCol, hotCol, secCol, fIn, fOut, contraIn, contraOut, contraNet,
+      ...h, totalAdd, totalLess, inHand: totalAdd - totalLess
+    };
+  }).filter(r => r.totalAdd !== 0 || r.totalLess !== 0 || (ppl[r.name] && ppl[r.name].active));
+
+  const totOf = k => sumRows.reduce((s, r) => s + (r[k] || 0), 0);
+  const fmtHeadVal = (v, signMode) => {
+    if (Math.abs(v) < 0.5) return "—";
+    if (signMode === "add") return `<span class="stmt-pos">+${rupee(v)}</span>`;
+    if (signMode === "less") return `<span class="stmt-neg">-${rupee(v)}</span>`;
+    return `<span class="${v >= 0 ? "stmt-pos" : "stmt-neg"}">${v >= 0 ? "+" : "-"}${rupee(Math.abs(v))}</span>`;
+  };
+  const pairNet = (a, b) => {
+    const aToB = contraEntries.filter(c => c.from === a && c.to === b).reduce((s, c) => s + c.amount, 0);
+    const bToA = contraEntries.filter(c => c.from === b && c.to === a).reduce((s, c) => s + c.amount, 0);
+    return Math.max(0, aToB - bToA);
+  };
+  const netLines = [
+    ["Parvendra", "Dev"],
+    ["Dev", "Parvendra"],
+    ["Ankit", "Dev"],
+    ["Dev", "Ankit"]
+  ];
+  // Add any extra active partner pairs against Dev if present
+  [...pNames].forEach(n => {
+    if (n && n !== "Dev" && n !== "Parvendra" && n !== "Ankit") {
+      netLines.push([n, "Dev"], ["Dev", n]);
+    }
+  });
+  const contraNotesHtml = contraEntries.length
+    ? `<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;color:var(--ink);">
+        <div style="font-weight:800;margin-bottom:4px;">Contra entries (${contraEntries.length}):</div>
+        ${contraEntries.map(c => `<div style="margin-top:3px;">${fmtContraDate(c.date)} <b>${escHtml(c.from)}</b> → <b>${escHtml(c.to || "—")}</b> · ${rupee(c.amount)}${c.against ? ` <span style="color:var(--ink-soft);">(${escHtml(c.against)})</span>` : ""}</div>`).join("")}
+        <div style="border-top:1px solid #e2e8f0;margin-top:8px;padding-top:8px;">
+          <div style="font-weight:800;margin-bottom:3px;">Total Net Balance</div>
+          ${netLines.map(([a, b]) => {
+            const val = pairNet(a, b);
+            return `<div style="display:flex;justify-content:space-between;max-width:260px;margin-top:2px;color:${val > 0 ? "var(--ink)" : "var(--ink-soft)"};"><span>${escHtml(a)} to ${escHtml(b)}:</span><span style="font-weight:${val > 0 ? 700 : 500};">${val > 0 ? rupee(val).replace("₹", "") : "0"}</span></div>`;
+          }).join("")}
+        </div>
+      </div>`
+    : "";
+
+  const stmtHtml = `
     <div class="stmt-card">
       <div class="stmt-head">
         <div>
@@ -2295,35 +2726,81 @@ function buildPartnerMonthlyStatement() {
         </table>
       </div>
 
-      <p class="stmt-subhead">3. Partner-wise in-hand balance</p>
+    </div>
+  `;
+  const headWiseHtml = `
+      <p class="stmt-subhead" style="margin-top:12px;">Partner-wise in-hand balance (Head-wise)</p>
       <div class="stmt-table-wrap">
         <table class="stmt-table">
           <thead>
             <tr>
-              <th>Partner</th>
-              <th class="num">Collected</th>
-              <th class="num">Expense paid</th>
-              <th class="num">In-hand balance</th>
+              <th>Head</th>
+              ${sumRows.map(r => `<th class="num">${escHtml(r.name)}</th>`).join("")}
+              <th class="num">Total</th>
             </tr>
           </thead>
           <tbody>
-            ${sumRows.map(r => `<tr>
-              <td><b>${escHtml(r.name)}</b>${r.hotCol > 0 ? `<span class="ledger-sub-note">Rent ${rupee(r.rentCol)} · Hotel ${rupee(r.hotCol)}</span>` : ""}</td>
-              <td class="num stmt-pos">${rupee(r.collected)}</td>
-              <td class="num stmt-neg">${rupee(r.expPaid)}</td>
-              <td class="num ${r.inHand >= 0 ? "stmt-pos" : "stmt-neg"}">${r.inHand < 0 ? "-" : ""}${rupee(Math.abs(r.inHand))}</td>
-            </tr>`).join("")}
+            <tr>
+              <td><b>Add: Rent Collected</b>${totOf("hotCol") > 0 ? `<span class="ledger-sub-note">incl. Hotel ${rupee(totOf("hotCol"))}</span>` : ""}</td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.rentCol + r.hotCol, "add")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("rentCol") + totOf("hotCol"), "add")}</td>
+            </tr>
+            <tr>
+              <td><b>Add: Security Collected</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.secCol, "add")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("secCol"), "add")}</td>
+            </tr>
+            ${totOf("fIn") > 0.5 ? `<tr>
+              <td><b>Add: Food Sharing Income</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.fIn, "add")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("fIn"), "add")}</td>
+            </tr>` : ""}
+            <tr>
+              <td><b>Add/Less: Contra Entry</b><span class="ledger-sub-note">Received / Paid between partners</span></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.contraNet, "net")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("contraNet"), "net")}</td>
+            </tr>
+            <tr>
+              <td><b>Less: Rent Paid</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.rentPaid, "less")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("rentPaid"), "less")}</td>
+            </tr>
+            <tr>
+              <td><b>Less: Electricity</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.electricity, "less")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("electricity"), "less")}</td>
+            </tr>
+            <tr>
+              <td><b>Less: Salary</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.salary, "less")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("salary"), "less")}</td>
+            </tr>
+            <tr>
+              <td><b>Less: Maintenance</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.maintenance, "less")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("maintenance"), "less")}</td>
+            </tr>
+            <tr>
+              <td><b>Less: Food Expense Sharing</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.food, "less")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("food"), "less")}</td>
+            </tr>
+            <tr>
+              <td><b>Less: Others</b></td>
+              ${sumRows.map(r => `<td class="num">${fmtHeadVal(r.others, "less")}</td>`).join("")}
+              <td class="num">${fmtHeadVal(totOf("others"), "less")}</td>
+            </tr>
           </tbody>
           <tfoot><tr>
-            <td>Total</td>
-            <td class="num stmt-pos">${rupee(sumCol)}</td>
-            <td class="num stmt-neg">${rupee(sumExp)}</td>
-            <td class="num ${sumHand >= 0 ? "stmt-pos" : "stmt-neg"}">${sumHand < 0 ? "-" : ""}${rupee(Math.abs(sumHand))}</td>
+            <td>Net Cash in Hand</td>
+            ${sumRows.map(r => `<td class="num ${r.inHand >= 0 ? "stmt-pos" : "stmt-neg"}">${r.inHand < 0 ? "-" : ""}${rupee(Math.abs(r.inHand))}</td>`).join("")}
+            <td class="num ${totOf("inHand") >= 0 ? "stmt-pos" : "stmt-neg"}">${totOf("inHand") < 0 ? "-" : ""}${rupee(Math.abs(totOf("inHand")))}</td>
           </tr></tfoot>
         </table>
       </div>
-    </div>
+      ${contraNotesHtml}
   `;
+  return { stmtHtml, headWiseHtml };
 }
 
 function renderPartners() {
@@ -2357,6 +2834,7 @@ function renderPartners() {
   const otherExpShown = r.expense - foodExpShown;
   const totalLoans = s.outsideLoans.reduce((sum, l) => sum + l.amount, 0);
 
+  const stmtObj = buildPartnerMonthlyStatement();
   const settle = `
     <p class="section-title">Month-end settlement${state.property !== "All" ? " · " + state.property : ""}</p>
     <div class="list-card">
@@ -2371,7 +2849,8 @@ function renderPartners() {
               <b>${l.person}</b> paid ${rupee(l.amount)} for ${l.property} (loan owed by ${l.split.map(x => `${x.partner} ${rupee(x.amount)}`).join(", ")})
             </p>`).join("")}
         </div>` : ""}
-      <div style="margin-top:8px">
+      ${stmtObj.headWiseHtml}
+      <div style="margin-top:10px">
         ${s.names.map(n => {
           const isOutside = !s.partnerNames.has(n);
           return `<div class="pt-row">
@@ -2394,18 +2873,25 @@ function renderPartners() {
       <div class="kv"><span>Total food this month</span><span>${rupee(r.foodTotal)}</span></div>
       <div class="kv"><span>Per head per day</span><span>${rupee(r.foodPerHeadDay)}</span></div>
       <table class="tbl" style="margin-top:6px">
-        <tr><th></th><th>Avg heads</th><th>Share</th><th>Food cost</th></tr>
-        ${props.map(p => `<tr><td>${p}</td><td>${hc.avg[p].toFixed(1)}</td><td>${hc.totalPersonDays ? Math.round(hc.personDays[p] / hc.totalPersonDays * 100) : 0}%</td><td>${rupeeS(r.foodAlloc[p])}</td></tr>`).join("")}
+        <tr><th></th><th>Unique tenants</th><th>Share</th><th>Food cost</th></tr>
+        ${props.map(p => `<tr><td>${p}</td><td>${hc.avg[p]}</td><td>${hc.totalPersonDays ? Math.round(hc.personDays[p] / hc.totalPersonDays * 100) : 0}%</td><td>${rupeeS(r.foodAlloc[p])}</td></tr>`).join("")}
       </table>
-      ${others.filter(p => props.includes(p)).map(p => `<div class="result-banner">${p} owes ${kitchen} ${rupee(r.foodAlloc[p])}</div>`).join("")}
-      <p class="field-hint">Headcount is the average number of tenants staying each day this month. Hotel guests are not counted. Food categories: ${CONFIG.FOOD_CATEGORIES.join(", ")}.</p>
+      ${others.filter(p => props.includes(p)).map(p => {
+        const gross = r.foodAlloc[p] || 0;
+        const who = (r.foodTransferPartner && r.foodTransferPartner[p]) || "Dev";
+        return `<div class="result-banner">${p} food share ${rupee(gross)} → Expense for ${who} in ${p} · Income for ${who} in ${kitchen}</div>`;
+      }).join("")}
+      <p class="field-hint">Headcount sums Pax for unique tenants with rent dues in this month (so couples with Pax = 2 count as 2; excludes Security Deposit and Electricity). Hotel guests are not counted. Food categories: ${CONFIG.FOOD_CATEGORIES.join(", ")}.</p>
     </div>
     <div class="list-card">
-      <table class="tbl"><tr><th></th><th>Income</th><th>Before split</th><th>After split</th></tr>
+      <table class="tbl"><tr><th></th><th>Income (+Food)</th><th>Expense (+Food)</th><th>Net profit</th></tr>
         ${props.map(p => {
-          const before = r.incomeBy[p] - r.nonFood[p] - r.foodBooked[p];
-          const after = r.incomeBy[p] - r.nonFood[p] - r.foodAlloc[p];
-          return `<tr><td>${p}</td><td>${rupeeS(r.incomeBy[p])}</td><td>${rupeeS(before)}</td><td class="${after < 0 ? "delta-up" : ""}">${rupeeS(after)}</td></tr>`;
+          const foodIn = (r.foodShareIn && r.foodShareIn[p]) || 0;
+          const foodOut = r.foodBooked[p] + ((r.foodShareOut && r.foodShareOut[p]) || 0);
+          const inc = r.incomeBy[p] + foodIn;
+          const exp = r.nonFood[p] + foodOut;
+          const net = inc - exp;
+          return `<tr><td>${p}</td><td>${rupeeS(inc)}${foodIn > 0 ? `<br><span style="font-size:10.5px;color:var(--ink-soft);">incl. food +${rupeeS(foodIn)}</span>` : ""}</td><td>${rupeeS(exp)}${foodOut > 0 ? `<br><span style="font-size:10.5px;color:var(--ink-soft);">incl. food ${rupeeS(foodOut)}</span>` : ""}</td><td class="${net < 0 ? "delta-up" : ""}">${rupeeS(net)}</td></tr>`;
         }).join("")}
       </table>
       <p class="field-hint">Profit by property. If someone buys kitchen items from ${others.join("/")}, enter it as a food expense. It is booked to ${kitchen} automatically and counted as paid by that person above.</p>
@@ -2432,7 +2918,7 @@ function renderPartners() {
       ${past.length ? past.map(x => `<div class="kv"><span>${monthLabelShort(String(x.Month))} · ${x.FromPartner} to ${x.ToPartner}</span><span>${rupee(x.Amount)}</span></div>`).join("") : `<p class="empty-state">Nothing recorded yet.</p>`}
     </div>`;
 
-  return monthNavHtml() + sharing + settle + buildPartnerMonthlyStatement() + split + partnerList + history;
+  return monthNavHtml() + sharing + settle + stmtObj.stmtHtml + split + partnerList + history;
 }
 
 let partnerAdminPassword = "";
@@ -2878,6 +3364,18 @@ function openBookRoomModal(room) {
             `<optgroup label="${person}">${cfg.modes.map(m => `<option value="${m}">${m}</option>`).join("")}</optgroup>`
           ).join("")}
         </select>
+      </div>
+      <p class="field-hint" id="contraHint" style="display:none;margin:-4px 0 10px">Contra Entry records a cash transfer between partners. It is <b>not</b> counted as a P&amp;L expense — it deducts from the payer and adds to the receiver in Cash in hand.</p>
+      <div id="contraFields" style="display:none;">
+        <div class="field"><label>Received by (To)</label>
+          <select name="ContraTo" id="contraToSelect">
+            <option value="">Select receiving partner...</option>
+            ${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field"><label>Against what</label>
+          <input name="ContraAgainst" id="contraAgainstInput" placeholder="e.g. Food sharing, Rent settlement, Loan repayment">
+        </div>
       </div>
       <div class="field"><label>Notes (optional)</label><textarea name="Notes"></textarea></div>
       <p class="field-hint" id="bkNights"></p>
@@ -3389,7 +3887,7 @@ function openAddExpenseModal() {
       </div>
       <div class="field"><label>Amount (₹)</label><input name="Amount" type="number" min="0" required></div>
       <div class="field"><label>Date</label><input name="Date" type="date" value="${todayISO()}" required></div>
-      <div class="field"><label>Paid by</label>
+      <div class="field"><label id="paidByLabel">Paid by</label>
         <select name="PaidBySelect" id="paidBySelect">
           ${Object.keys(getPeople(true)).map(p => `<option value="${p}">${p}</option>`).join("")}
           <option value="__other__">+ Outside party (3rd person)</option>
@@ -3417,6 +3915,11 @@ function openAddExpenseModal() {
     const isOther = catSelect.value === "__other__";
     catOtherField.style.display = isOther ? "block" : "none";
     catOtherInput.required = isOther;
+    const contra = isContra(catSelect.value);
+    document.getElementById("contraHint").style.display = contra ? "block" : "none";
+    document.getElementById("contraFields").style.display = contra ? "block" : "none";
+    document.getElementById("contraToSelect").required = contra;
+    document.getElementById("paidByLabel").textContent = contra ? "Paid by (From)" : "Paid by";
   });
   const paidBySelect = document.getElementById("paidBySelect");
   const paidByOtherField = document.getElementById("paidByOtherField");
@@ -3438,10 +3941,34 @@ function openAddExpenseModal() {
     const payload = Object.fromEntries(new FormData(e.target).entries());
     payload.Category = (payload.CategorySelect === "__other__" ? payload.CategoryOther : payload.CategorySelect || "").trim();
     payload.PaidBy = (payload.PaidBySelect === "__other__" ? payload.PaidByOther : payload.PaidBySelect || "").trim();
+    const contraTo = (payload.ContraTo || "").trim();
+    const contraAgainst = (payload.ContraAgainst || "").trim();
     delete payload.CategorySelect;
     delete payload.CategoryOther;
     delete payload.PaidBySelect;
     delete payload.PaidByOther;
+    delete payload.ContraTo;
+    delete payload.ContraAgainst;
+    if (isContra(payload.Category)) {
+      if (!contraTo) {
+        errEl.textContent = "Please select who received the payment (To).";
+        errEl.style.display = "block";
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save expense";
+        return;
+      }
+      if (contraTo === payload.PaidBy) {
+        errEl.textContent = "Paid by (From) and Received by (To) must be different partners.";
+        errEl.style.display = "block";
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save expense";
+        return;
+      }
+      const parts = [`To: ${contraTo}`];
+      if (contraAgainst) parts.push(`Against: ${contraAgainst}`);
+      if (payload.Notes && payload.Notes.trim()) parts.push(payload.Notes.trim());
+      payload.Notes = parts.join(" · ");
+    }
     if (!payload.Category) {
       errEl.textContent = "Please enter a category name.";
       errEl.style.display = "block";
